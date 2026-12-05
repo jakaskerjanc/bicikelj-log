@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon';
 
 export const REPO_URL = 'https://github.com/jakaskerjanc/bicikelj-log';
 
@@ -22,12 +23,15 @@ export function InfoButton() {
 
   return (
     <>
-      <button type="button" className="info-btn" aria-label="About this map" onClick={() => setOpen(true)}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
-          <path d="M12 11v6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="12" cy="7.5" r="1.3" fill="currentColor" />
-        </svg>
+      {/* A question mark, not an "i": Mapbox's attribution button already shows an "i" on phones. */}
+      <button
+        type="button"
+        className="info-btn"
+        aria-label="About this map"
+        title="About this map"
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="help" size={22} />
       </button>
       {open && (
         <div className="info-backdrop" onClick={() => setOpen(false)}>
@@ -38,8 +42,8 @@ export function InfoButton() {
             aria-labelledby="info-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <button ref={closeRef} type="button" className="info-close" aria-label="Close" onClick={() => setOpen(false)}>
-              ×
+            <button ref={closeRef} type="button" className="icon-btn info-close" aria-label="Close" onClick={() => setOpen(false)}>
+              <Icon name="close" />
             </button>
             <h2 id="info-title">About</h2>
             <p>

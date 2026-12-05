@@ -152,6 +152,10 @@ export function PlaceField({ label, value, onChange, stations, token, allowMyLoc
         setText(null);
       }}
     >
+      {/* The same letter and colour as this end's pin on the map. */}
+      <span className={`trip-badge trip-badge-${label === 'From' ? 'from' : 'to'}`} aria-hidden="true">
+        {label === 'From' ? 'A' : 'B'}
+      </span>
       <input
         ref={input}
         type="text"

@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react';
+import { Icon } from '../controls/Icon';
 
 /** Downward drag on the handle (px) that closes the sheet. */
 const SWIPE_CLOSE_PX = 60;
@@ -22,8 +23,8 @@ export function BottomSheet({ onClose, children }: Props) {
           dragStartY.current = null;
         }}
       />
-      <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>
-        ×
+      <button type="button" className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
+        <Icon name="close" />
       </button>
       {children}
     </div>
