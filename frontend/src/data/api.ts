@@ -61,10 +61,11 @@ function fileUrl(baseUrl: string, file: string): string {
   return (baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`) + file;
 }
 
-export async function getJson(url: string): Promise<unknown> {
+/** `signal` aborts the request (e.g. a timeout); an aborted request fails like a network error. */
+export async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, signal ? { signal } : undefined);
   } catch (cause) {
     throw new DataError(`${url}: network error`, { cause });
   }

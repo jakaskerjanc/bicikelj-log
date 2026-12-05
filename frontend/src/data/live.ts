@@ -33,7 +33,10 @@ function parseTimestamp(x: unknown): Date | null {
   return t && !Number.isNaN(t.getTime()) ? t : null;
 }
 
-/** Parses a GBFS station_status document; stations without usable counts are left out (grey on the map). */
+/**
+ * Parses a GBFS station_status document; stations without usable counts are left out (grey on the map).
+ * A feed with no usable station at all is an error, not an all-grey map.
+ */
 export function parseLiveStatus(x: unknown): LiveStatus {
   if (!isObject(x) || !isObject(x.data) || !Array.isArray(x.data.stations)) {
     throw new DataError('station_status.json: unexpected shape');
@@ -52,11 +55,19 @@ export function parseLiveStatus(x: unknown): LiveStatus {
       returning: installed && s.is_returning !== false,
     };
   }
+  if (Object.keys(stations).length === 0) throw new DataError('station_status.json: no stations');
   return { updatedAt: parseTimestamp(x.last_updated), stations };
 }
 
-export async function fetchLiveStatus(url: string): Promise<LiveStatus> {
-  return parseLiveStatus(await getJson(url));
+export async function fetchLiveStatus(url: string, signal?: AbortSignal): Promise<LiveStatus> {
+  return parseLiveStatus(await getJson(url, signal));
+}
+
+/** A feed last updated longer ago than this is flagged as possibly stale: the operator's side may be stuck. */
+export const LIVE_STALE_MS = 10 * 60_000;
+
+export function isStale(updatedAt: Date | null, now: Date): boolean {
+  return updatedAt !== null && now.getTime() - updatedAt.getTime() > LIVE_STALE_MS;
 }
 
 /** Bikes (bikes mode) or free docks (docks mode) usable right now: 0 while the station isn't renting / returning. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataError } from './api';
-import { liveCount, liveP, parseLiveStatus } from './live';
+import { LIVE_STALE_MS, isStale, liveCount, liveP, parseLiveStatus } from './live';
 import { stationFeatureStates } from './stations';
 import { META, makeProfile } from '../test/fixtures';
 
@@ -36,13 +36,37 @@ describe('parseLiveStatus', () => {
   });
 
   it('skips stations without usable counts and tolerates a missing timestamp', () => {
-    const live = parseLiveStatus(feed([{ station_id: '1', num_docks_available: 5 }, { station_id: '2', num_vehicles_available: -1, num_docks_available: 1 }, null], null));
-    expect(live).toEqual({ updatedAt: null, stations: {} });
+    const live = parseLiveStatus(
+      feed(
+        [
+          { station_id: '1', num_docks_available: 5 },
+          { station_id: '2', num_vehicles_available: -1, num_docks_available: 1 },
+          null,
+          { station_id: '3', num_vehicles_available: 2, num_docks_available: 8 },
+        ],
+        null,
+      ),
+    );
+    expect(live).toEqual({ updatedAt: null, stations: { '3': { bikes: 2, docks: 8, renting: true, returning: true } } });
+  });
+
+  it('rejects a feed with no usable station, rather than greying out the whole map', () => {
+    expect(() => parseLiveStatus(feed([]))).toThrow(DataError);
+    expect(() => parseLiveStatus(feed([{ station_id: '1', num_docks_available: 5 }]))).toThrow(DataError);
   });
 
   it('rejects a document without data.stations', () => {
     expect(() => parseLiveStatus({ data: {} })).toThrow(DataError);
     expect(() => parseLiveStatus(null)).toThrow(DataError);
+  });
+});
+
+describe('isStale', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  it('is true only past LIVE_STALE_MS, and never without a time', () => {
+    expect(isStale(new Date(now.getTime() - LIVE_STALE_MS), now)).toBe(false);
+    expect(isStale(new Date(now.getTime() - LIVE_STALE_MS - 1), now)).toBe(true);
+    expect(isStale(null, now)).toBe(false);
   });
 });
 

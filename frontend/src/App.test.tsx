@@ -220,6 +220,20 @@ describe('App', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('an empty feed is an error, not an all-grey map', async () => {
+      renderApp({ ...liveRoutes(), 'station_status.json': { last_updated: '2026-11-02T09:59:30Z', data: { stations: [] } } });
+      await waitReady();
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load live data.");
+    });
+
+    it('flags a feed that stopped updating', async () => {
+      renderApp({ ...liveRoutes(), 'station_status.json': { ...liveFeed(3), last_updated: '2026-11-02T09:30:00Z' } });
+      await waitReady();
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('May be out of date · updated 10:30 AM');
+    });
+
     it('refreshes while on', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       try {

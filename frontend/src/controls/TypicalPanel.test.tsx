@@ -89,7 +89,7 @@ describe('TypicalPanel', () => {
   });
 
   describe('live mode', () => {
-    const ready = { status: 'ready' as const, updatedAt: new Date('2026-12-05T21:30:00Z'), onRetry: vi.fn() };
+    const ready = { status: 'ready' as const, updatedAt: new Date('2026-12-05T21:30:00Z'), stale: false, onRetry: vi.fn() };
 
     it('Typical is pressed by default; Live turns live mode on', async () => {
       const props = setup();
@@ -122,16 +122,28 @@ describe('TypicalPanel', () => {
     });
 
     it('shows loading until the first answer', () => {
-      setup({ live: { status: 'loading', updatedAt: null, onRetry: vi.fn() } });
+      setup({ live: { status: 'loading', updatedAt: null, stale: false, onRetry: vi.fn() } });
       expect(screen.getByRole('status', { name: 'Loading live data' })).toBeInTheDocument();
     });
 
     it('a failed live load shows Retry', async () => {
       const onRetry = vi.fn();
-      setup({ live: { status: 'error', updatedAt: null, onRetry } });
+      setup({ live: { status: 'error', updatedAt: null, stale: false, onRetry } });
       expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load live data.");
       await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
       expect(onRetry).toHaveBeenCalled();
+    });
+
+    it('a failed refresh says how old the data on the map is', () => {
+      setup({ live: { ...ready, status: 'error' } });
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't refresh · showing 10:30 PM");
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('flags stale data', () => {
+      setup({ live: { ...ready, stale: true } });
+      expect(screen.getByRole('alert')).toHaveTextContent('May be out of date · updated 10:30 PM');
+      expect(screen.queryByText('Updated 10:30 PM')).not.toBeInTheDocument();
     });
 
     it('as the trip picker it has no switches and no legend', () => {

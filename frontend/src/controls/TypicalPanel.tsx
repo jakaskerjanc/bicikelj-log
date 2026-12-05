@@ -14,8 +14,10 @@ export const LIMITED_DATA_DAYS = 2;
 /** Live mode's state, for the panel: what the map shows instead of the typical day and time. */
 export interface LivePanelState {
   status: LoadStatus;
-  /** When the operator last updated the feed; null before the first answer or if the feed didn't say. */
+  /** When the shown data was last updated; null before the first answer. */
   updatedAt: Date | null;
+  /** The shown data is old enough that the feed may be stuck (see LIVE_STALE_MS). */
+  stale: boolean;
   onRetry: () => void;
 }
 
@@ -41,22 +43,33 @@ export interface TypicalPanelProps {
   onLive: (on: boolean) => void;
 }
 
-/** The live feed's state: when it was last updated, loading before the first answer, or an error with Retry. */
+/**
+ * The live feed's state: loading before the first answer, when the data was updated (flagged if stale), or an
+ * error with Retry that still says how old the data left on the map is.
+ */
 function LiveStatus({ live }: { live: LivePanelState }) {
+  const shown = live.updatedAt && formatClock(live.updatedAt);
   if (live.status === 'error') {
     return (
       <span className="error" role="alert">
-        Couldn't load live data.{' '}
+        {shown ? `Couldn't refresh · showing ${shown}` : "Couldn't load live data."}{' '}
         <button type="button" onClick={live.onRetry}>
           Retry
         </button>
       </span>
     );
   }
-  if (live.status === 'loading' || !live.updatedAt) {
+  if (live.status === 'loading' || !shown) {
     return <span className="skeleton" role="status" aria-label="Loading live data" />;
   }
-  return <span className="muted">Updated {formatClock(live.updatedAt)}</span>;
+  if (live.stale) {
+    return (
+      <span className="error" role="alert">
+        May be out of date · updated {shown}
+      </span>
+    );
+  }
+  return <span className="muted">Updated {shown}</span>;
 }
 
 export function TypicalPanel(props: TypicalPanelProps) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LIVE_STATUS_URL } from './config';
 import { TypicalPanel } from './controls/TypicalPanel';
-import { NO_LIVE } from './data/live';
+import { NO_LIVE, isStale } from './data/live';
 import type { Day, Mode } from './data/types';
 import { useLive } from './data/useLive';
 import { useTypical } from './data/useTypical';
@@ -191,7 +191,16 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
       status={status}
       daysUsed={profile?.days_used ?? null}
       onRetry={retry}
-      live={showLive ? { status: liveData.status, updatedAt: liveData.live?.updatedAt ?? null, onRetry: liveData.retry } : undefined}
+      live={
+        showLive
+          ? {
+              status: liveData.status,
+              updatedAt: liveData.live?.updatedAt ?? null,
+              stale: isStale(liveData.live?.updatedAt ?? null, now),
+              onRetry: liveData.retry,
+            }
+          : undefined
+      }
       onLive={setLiveOn}
       tripLabel={
         planning
