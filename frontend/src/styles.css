@@ -13,7 +13,7 @@
   --pin-to: #202124;
   --radius: 12px;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-  /* Height of every pill-shaped switch and day chip: 30 px with a mouse, a 44 px tap target on phones. */
+  /* Drawn height of every pill-shaped switch and day chip. */
   --control-h: 30px;
 }
 
@@ -124,12 +124,14 @@ body,
 .segmented {
   display: inline-flex;
   flex-shrink: 0;
-  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 999px;
 }
 
+/* The ends are rounded on the buttons, not clipped by the pill, so a button's tap area (below) may reach
+   past it. */
 .segmented button {
+  position: relative;
   min-height: var(--control-h);
   padding: 0 12px;
   border: 0;
@@ -138,6 +140,14 @@ body,
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+.segmented button:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.segmented button:last-child {
+  border-radius: 0 999px 999px 0;
 }
 
 .segmented button + button {
@@ -154,7 +164,7 @@ body,
   color: #fff;
 }
 
-/* The pill clips an outline drawn outside the button, so the ring sits inside it. */
+/* A ring inside the button, so it doesn't spill onto the other half of the pill. */
 .segmented button:focus-visible {
   outline-offset: -3px;
 }
@@ -169,6 +179,7 @@ body,
 }
 
 .chip {
+  position: relative;
   width: var(--control-h);
   height: var(--control-h);
   padding: 0;
@@ -428,9 +439,26 @@ body,
   }
 }
 
+/* Phones: the switches and chips are drawn at 32 px but take taps over 44 px, an invisible strip above and
+   below each one; the rows they sit in are spaced so those strips don't overlap. */
 @media (max-width: 639px) {
   :root {
-    --control-h: 44px;
+    --control-h: 32px;
+  }
+
+  .segmented button::after,
+  .chip::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  .chip::after {
+    inset: -6px;
+  }
+
+  .panel {
+    gap: 12px;
   }
 
   .icon-btn {
