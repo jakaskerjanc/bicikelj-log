@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BUCKET_COLORS, NO_DATA_COLOR, THRESHOLDS } from '../data/colors';
 import { stationFeatureStates, stationsGeoJson } from '../data/stations';
+import type { LiveStatus } from '../data/live';
 import type { Meta, Mode, Profile } from '../data/types';
 import { LJUBLJANA_BOUNDARY } from '../trip/boundary';
 import type { LngLat, TripResult } from '../trip/types';
@@ -68,6 +69,8 @@ export interface StationMapProps {
   profile: Profile | null;
   slot: number;
   mode: Mode;
+  /** When set, stations are coloured by these live counts instead of the typical profile. */
+  live?: LiveStatus | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   popup: ReactNode; // desktop popup content; null on mobile
@@ -92,6 +95,7 @@ export function StationMap({
   profile,
   slot,
   mode,
+  live = null,
   selectedId,
   onSelect,
   popup,
@@ -248,7 +252,7 @@ export function StationMap({
     map.fitBounds(bounds, { padding: 40, duration: 0 });
   }, [loaded, meta]);
 
-  // Recolour on every day/slot/mode/trip change: feature-state only, the source is never rebuilt.
+  // Recolour on every day/slot/mode/live/trip change: feature-state only, the source is never rebuilt.
   // While a trip is shown every station is faded, except the bike pickup and drop-off, which show their odds.
   useEffect(() => {
     const map = mapRef.current;
@@ -260,7 +264,7 @@ export function StationMap({
         highlighted.set(station.id, chance === null ? NO_DATA_P : 1 - chance);
       }
     }
-    for (const { id, p } of stationFeatureStates(meta, profile, slot, mode)) {
+    for (const { id, p } of stationFeatureStates(meta, profile, slot, mode, live)) {
       const tripP = highlighted.get(id);
       map.setFeatureState(
         { source: SOURCE, id },
@@ -273,7 +277,7 @@ export function StationMap({
         map.setFeatureState({ source: SOURCE, id }, { selected: id === selectedIdRef.current });
       }
     };
-  }, [loaded, meta, profile, slot, mode, trip]);
+  }, [loaded, meta, profile, slot, mode, live, trip]);
 
   // Draw the trip's route, and fit the map to it once per new result (not on every recolour or padding change).
   useEffect(() => {

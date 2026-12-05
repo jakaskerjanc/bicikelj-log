@@ -12,6 +12,7 @@ import { setViewport } from './test/viewport';
 vi.mock('./map/StationMap', () => ({
   StationMap: ({
     meta,
+    live,
     onSelect,
     popup,
     trip,
@@ -23,6 +24,7 @@ vi.mock('./map/StationMap', () => ({
   }: StationMapProps) => (
     <div data-testid="map" data-fit-padding={JSON.stringify(fitPadding)}>
       <span data-testid="trip-kind">{trip?.kind ?? 'none'}</span>
+      <span data-testid="live">{live ? Object.keys(live.stations).sort().join(',') || 'empty' : 'off'}</span>
       <span data-testid="start-at">{endpoints.from ? `${endpoints.from.lon},${endpoints.from.lat}` : 'none'}</span>
       {endpoints.from && (
         <>
@@ -160,6 +162,80 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     await waitReady();
+  });
+
+  describe('live mode', () => {
+    const liveFeed = (bikes: number) => ({
+      last_updated: '2026-11-02T09:59:30Z',
+      ttl: 5,
+      version: '3.0',
+      data: { stations: [{ station_id: '1', num_vehicles_available: bikes, num_docks_available: 20 - bikes }] },
+    });
+    const liveRoutes = (bikes = 3) => ({ ...tripRoutes(), 'station_status.json': liveFeed(bikes) });
+    const liveRequests = (fetchFn: ReturnType<typeof mockFetch>) =>
+      fetchFn.mock.calls.filter(([input]) => String(input).endsWith('station_status.json')).length;
+
+    it('fetches nothing live until the Live button is pressed', async () => {
+      const fetchFn = renderApp(liveRoutes());
+      await waitReady();
+      expect(liveRequests(fetchFn)).toBe(0);
+      expect(screen.getByTestId('live')).toHaveTextContent('off');
+    });
+
+    it('Live colours the map by the live feed, follows the clock, and shows live counts in the station detail', async () => {
+      const fetchFn = renderApp(liveRoutes());
+      await waitReady();
+      fireEvent.change(screen.getByRole('slider', { name: 'Time of day' }), { target: { value: '80' } });
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      const livePanel = screen.getByRole('region', { name: 'Live availability' });
+      expect(await within(livePanel).findByText('Updated 10:59 AM')).toBeInTheDocument();
+      expect(liveRequests(fetchFn)).toBe(1);
+      expect(screen.getByTestId('live')).toHaveTextContent('1');
+      expect(within(livePanel).queryByRole('slider')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'select station 1' }));
+      expect(screen.getByText(/Right now/)).toHaveTextContent('Right now 3 bikes · 17 free docks');
+      // The chart marker is back on the current time (11:00), not the 8 PM picked before.
+      expect(screen.getByRole('button', { name: /^11:00 AM:/ })).toHaveAttribute('aria-current', 'true');
+      await userEvent.click(screen.getByRole('button', { name: 'select station 2' }));
+      expect(screen.getByText('No live data')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      expect(panel()).toBeInTheDocument();
+      expect(screen.getByTestId('live')).toHaveTextContent('off');
+      expect(screen.queryByText(/Right now/)).not.toBeInTheDocument();
+      expect(screen.getByText('Monday, 11:00 AM')).toBeInTheDocument();
+    });
+
+    it('a failed live load shows Retry, and Retry loads again', async () => {
+      const routes: Routes = { ...liveRoutes(), 'station_status.json': FAIL };
+      renderApp(routes);
+      await waitReady();
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load live data.");
+      expect(screen.getByTestId('live')).toHaveTextContent('empty');
+      routes['station_status.json'] = liveFeed(0);
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(screen.getByTestId('live')).toHaveTextContent('1'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('refreshes while on', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const routes = liveRoutes(3);
+        const fetchFn = renderApp(routes);
+        await waitReady();
+        fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+        await waitFor(() => expect(liveRequests(fetchFn)).toBe(1));
+        act(() => {
+          vi.advanceTimersByTime(30_000);
+        });
+        await waitFor(() => expect(liveRequests(fetchFn)).toBe(2));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('trip planner', () => {

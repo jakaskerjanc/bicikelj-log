@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LIVE_STATUS_URL } from './config';
 import { TypicalPanel } from './controls/TypicalPanel';
+import { NO_LIVE } from './data/live';
 import type { Day, Mode } from './data/types';
+import { useLive } from './data/useLive';
 import { useTypical } from './data/useTypical';
 import { StationMap, type EndpointRole } from './map/StationMap';
 import { BottomSheet } from './station/BottomSheet';
 import { StationDetail } from './station/StationDetail';
 import { insideLjubljana } from './trip/boundary';
-import { dayName } from './data/slots';
+import { dayName, nowInLjubljana } from './data/slots';
 import { formatClock, ljubljanaInstant, tripWhen, weekdayOf } from './trip/time';
 import { TripResultView } from './trip/TripResultView';
 import { TripSearch } from './trip/TripSearch';
@@ -21,6 +24,8 @@ interface Props {
   initialSlot: number;
   /** The time at page load; the app keeps its own clock from here. */
   now: Date;
+  /** The live GBFS station_status feed. */
+  liveUrl?: string;
 }
 
 const NOTICE_MS = 3000;
@@ -66,7 +71,7 @@ function useHeight(): [(el: HTMLDivElement | null) => void, number | null] {
   return [setElement, height];
 }
 
-export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initialNow }: Props) {
+export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initialNow, liveUrl = LIVE_STATUS_URL }: Props) {
   const now = useNow(initialNow);
   const [day, setDay] = useState<Day>(initialDay);
   const [slot, setSlot] = useState(initialSlot);
@@ -96,6 +101,20 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
 
   const trip = useTrip(mapboxToken, tripInputs, meta, profiles);
   const planning = trip.status !== 'idle';
+
+  // Live mode colours the map by the stations' current counts. A trip is planned on typical data, so live
+  // mode steps aside (and stops polling) while one is shown and comes back when it is closed.
+  const [liveOn, setLiveOn] = useState(false);
+  const showLive = liveOn && !planning;
+  const liveData = useLive(liveUrl, showLive);
+  const mapLive = showLive ? (liveData.live ?? NO_LIVE) : null;
+  // The station chart follows the clock in live mode, so its marker shows where today's typical day is now.
+  useEffect(() => {
+    if (!showLive) return;
+    const current = nowInLjubljana(now);
+    setDay(current.day);
+    setSlot(current.slot);
+  }, [showLive, now]);
   // The same object for as long as the result is unchanged, so the map doesn't redraw on every render.
   const tripResult = trip.status === 'ready' ? trip.result : null;
   const fromAt = tripInputs.from?.at ?? null;
@@ -150,7 +169,15 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
 
   const station = meta?.stations.find((s) => s.id === selectedId) ?? null;
   const detail = station && (
-    <StationDetail station={station} profile={profile} slot={slot} mode={mode} compact={!desktop} onSlot={setSlot} />
+    <StationDetail
+      station={station}
+      profile={profile}
+      slot={slot}
+      mode={mode}
+      compact={!desktop}
+      onSlot={setSlot}
+      live={mapLive ? (mapLive.stations[station.id] ?? null) : undefined}
+    />
   );
 
   const availability = (
@@ -164,6 +191,8 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
       status={status}
       daysUsed={profile?.days_used ?? null}
       onRetry={retry}
+      live={showLive ? { status: liveData.status, updatedAt: liveData.live?.updatedAt ?? null, onRetry: liveData.retry } : undefined}
+      onLive={setLiveOn}
       tripLabel={
         planning
           ? `${tripChoice.timeMode === 'leave' ? 'Leave at' : 'Arrive by'} ${dayName(weekdayOf(tripTime.date))}, ${formatClock(
@@ -210,6 +239,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
         profile={profile}
         slot={slot}
         mode={mode}
+        live={mapLive}
         selectedId={selectedId}
         onSelect={setSelectedId}
         popup={desktop ? detail : null}

@@ -61,7 +61,7 @@ function fileUrl(baseUrl: string, file: string): string {
   return (baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`) + file;
 }
 
-async function getJson(url: string): Promise<unknown> {
+export async function getJson(url: string): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(url);

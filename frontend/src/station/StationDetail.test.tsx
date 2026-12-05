@@ -37,6 +37,24 @@ describe('StationDetail', () => {
     expect(screen.getByText('No data for this time')).toBeInTheDocument();
     expect(bars()).toHaveLength(96);
   });
+
+  it('live mode: adds the live bikes and free docks above the typical line', () => {
+    const live = { bikes: 3, docks: 17, renting: true, returning: true };
+    render(<StationDetail station={station} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} live={live} />);
+    expect(screen.getByText(/Right now/)).toHaveTextContent('Right now 3 bikes · 17 free docks');
+    expect(screen.getByText(/Typically/)).toBeInTheDocument();
+  });
+
+  it('live mode: a station that is not renting shows 0 bikes and says so', () => {
+    const live = { bikes: 3, docks: 17, renting: false, returning: true };
+    render(<StationDetail station={station} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} live={live} />);
+    expect(screen.getByText(/Right now/)).toHaveTextContent('Right now 0 bikes · 17 free docks · not renting');
+  });
+
+  it('live mode: a station missing from the feed says No live data', () => {
+    render(<StationDetail station={station} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} live={null} />);
+    expect(screen.getByText('No live data')).toBeInTheDocument();
+  });
 });
 
 describe('DayChart', () => {
