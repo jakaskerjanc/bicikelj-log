@@ -17,6 +17,8 @@ export function colorFor(p: number | null): string {
   return b === null ? NO_DATA_COLOR : BUCKET_COLORS[b];
 }
 
-export function legendLabels(mode: Mode): { low: string; high: string } {
+/** Ends of the colour scale: the typical chance (Available → Empty / Full), or live counts (5+ → None). */
+export function legendLabels(mode: Mode, live = false): { low: string; high: string } {
+  if (live) return { low: `5+ ${mode === 'bikes' ? 'bikes' : 'docks'}`, high: 'None' };
   return { low: 'Available', high: mode === 'bikes' ? 'Empty' : 'Full' };
 }

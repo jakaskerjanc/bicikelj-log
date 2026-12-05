@@ -6,6 +6,7 @@ import { DayChips } from './DayChips';
 import { Legend } from './Legend';
 import { ModeToggle } from './ModeToggle';
 import { TimeSlider } from './TimeSlider';
+import { ViewToggle } from './ViewToggle';
 
 /** Below this many (recency-weighted) days of history the profile is flagged as thin. */
 export const LIMITED_DATA_DAYS = 2;
@@ -36,40 +37,39 @@ export interface TypicalPanelProps {
   tripLabel?: string;
   /** Set while live mode is on: the panel shows the live feed's state in place of the day and time picker. */
   live?: LivePanelState;
-  /** Turns live mode on or off; without it there is no Live button. */
-  onLive?: (on: boolean) => void;
+  /** Switches between typical and live availability. */
+  onLive: (on: boolean) => void;
 }
 
-function LiveStatusRow({ live }: { live: LivePanelState }) {
-  return (
-    <>
-      <span className="when">
-        {live.updatedAt ? `Updated ${formatClock(live.updatedAt)}` : live.status === 'loading' ? 'Right now' : 'Live'}
+/** The live feed's state: when it was last updated, loading before the first answer, or an error with Retry. */
+function LiveStatus({ live }: { live: LivePanelState }) {
+  if (live.status === 'error') {
+    return (
+      <span className="error" role="alert">
+        Couldn't load live data.{' '}
+        <button type="button" onClick={live.onRetry}>
+          Retry
+        </button>
       </span>
-      {live.status === 'loading' && <span className="skeleton" role="status" aria-label="Loading live data" />}
-      {live.status === 'error' && (
-        <span className="error" role="alert">
-          Couldn't load live data.{' '}
-          <button type="button" onClick={live.onRetry}>
-            Retry
-          </button>
-        </span>
-      )}
-    </>
-  );
+    );
+  }
+  if (live.status === 'loading' || !live.updatedAt) {
+    return <span className="skeleton" role="status" aria-label="Loading live data" />;
+  }
+  return <span className="muted">Updated {formatClock(live.updatedAt)}</span>;
 }
 
 export function TypicalPanel(props: TypicalPanelProps) {
-  const { day, slot, mode, status, daysUsed, tripLabel, onLive } = props;
-  const live = tripLabel === undefined ? props.live : undefined;
-  const label =
-    tripLabel !== undefined ? 'Trip day and time' : live ? 'Live availability' : 'Typical availability';
+  const { day, slot, mode, status, daysUsed, tripLabel } = props;
+  const planning = tripLabel !== undefined;
+  const live = planning ? undefined : props.live;
+  const label = planning ? 'Trip day and time' : live ? 'Live availability' : 'Typical availability';
   return (
     <section className="panel" aria-label={label}>
-      {tripLabel === undefined && (
-        <div className="panel-row">
-          <h1 className="panel-title">{label}</h1>
-          <Legend mode={mode} />
+      {!planning && (
+        <div className="panel-row panel-switches">
+          <h1 className="visually-hidden">{label}</h1>
+          <ViewToggle live={live !== undefined} onChange={props.onLive} />
           <ModeToggle mode={mode} onChange={props.onMode} />
         </div>
       )}
@@ -81,7 +81,12 @@ export function TypicalPanel(props: TypicalPanelProps) {
       )}
       <div className="panel-row panel-status">
         {live ? (
-          <LiveStatusRow live={live} />
+          <>
+            <Legend mode={mode} live />
+            <span className="panel-status-end">
+              <LiveStatus live={live} />
+            </span>
+          </>
         ) : (
           <>
             <span className="when">{tripLabel ?? `${dayName(day)}, ${slotLabel(slot)}`}</span>
@@ -97,19 +102,12 @@ export function TypicalPanel(props: TypicalPanelProps) {
             {status === 'ready' && daysUsed !== null && daysUsed < LIMITED_DATA_DAYS && (
               <span className="muted">Limited data</span>
             )}
+            {!planning && (
+              <span className="panel-status-end">
+                <Legend mode={mode} />
+              </span>
+            )}
           </>
-        )}
-        {tripLabel === undefined && onLive && (
-          <button
-            type="button"
-            className="live-toggle"
-            aria-pressed={live !== undefined}
-            title={live ? 'Back to typical availability' : 'Show what the stations have right now'}
-            onClick={() => onLive(live === undefined)}
-          >
-            <i aria-hidden="true" />
-            Live
-          </button>
         )}
       </div>
     </section>

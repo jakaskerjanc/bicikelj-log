@@ -200,7 +200,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'select station 2' }));
       expect(screen.getByText('No live data')).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('button', { name: 'Live' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Typical' }));
       expect(panel()).toBeInTheDocument();
       expect(screen.getByTestId('live')).toHaveTextContent('off');
       expect(screen.queryByText(/Right now/)).not.toBeInTheDocument();
