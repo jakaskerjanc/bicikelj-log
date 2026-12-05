@@ -747,3 +747,100 @@ body,
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---- About button and dialog ---- */
+.info-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--shadow);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.info-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.info-dialog {
+  position: relative;
+  max-width: 420px;
+  padding: 16px 20px;
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.info-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.info-dialog p {
+  margin: 0 0 10px;
+}
+
+.info-dialog p:last-child {
+  margin-bottom: 0;
+}
+
+.info-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.info-footer p {
+  margin: 0;
+}
+
+.info-gh {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -8px -8px -8px 0;
+  border-radius: 50%;
+  color: #202124;
+}
+
+.info-gh:hover {
+  background: #f1f3f4;
+}
+
+.info-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+@media (max-width: 639px) {
+  .info-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
