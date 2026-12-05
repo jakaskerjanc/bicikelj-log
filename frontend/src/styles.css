@@ -175,7 +175,7 @@ body,
 
 .day-chips {
   display: flex;
-  justify-content: space-between;
+  gap: 4px;
 }
 
 .chip {
@@ -459,6 +459,11 @@ body,
 
   .panel {
     gap: 12px;
+  }
+
+  /* Spread across the panel on phones: a wide target per day for a thumb. */
+  .day-chips {
+    justify-content: space-between;
   }
 
   .icon-btn {
