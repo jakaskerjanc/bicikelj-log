@@ -1,8 +1,8 @@
 import { BUCKET_COLORS, legendLabels } from '../data/colors';
 import type { Mode } from '../data/types';
 
-export function Legend({ mode }: { mode: Mode }) {
-  const { low, high } = legendLabels(mode);
+export function Legend({ mode, live = false }: { mode: Mode; live?: boolean }) {
+  const { low, high } = legendLabels(mode, live);
   return (
     <div className="legend">
       <span>{low}</span>

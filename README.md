@@ -67,6 +67,11 @@ station's chance of being empty (bikes) or full (docks) for any weekday and 15-m
 slot. Live at `https://bicikelj.jakas.si/`. Design:
 `docs/superpowers/specs/2026-10-01-typical-availability-frontend-design.md`.
 
+The **Live** button in the availability panel switches the map to the stations' current
+bikes / free docks, read straight from the operator's GBFS `station_status.json` (CORS-open)
+and refreshed every 30 s while the tab is visible. Override the feed with
+`VITE_LIVE_STATUS_URL` if needed.
+
 ```bash
 cd frontend
 npm ci

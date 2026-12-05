@@ -33,4 +33,9 @@ describe('legendLabels', () => {
     expect(legendLabels('bikes')).toEqual({ low: 'Available', high: 'Empty' });
     expect(legendLabels('docks')).toEqual({ low: 'Available', high: 'Full' });
   });
+
+  it('live: counts from 5+ bikes or docks down to None', () => {
+    expect(legendLabels('bikes', true)).toEqual({ low: '5+ bikes', high: 'None' });
+    expect(legendLabels('docks', true)).toEqual({ low: '5+ docks', high: 'None' });
+  });
 });

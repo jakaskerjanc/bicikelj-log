@@ -1,3 +1,4 @@
+import { liveCount, type LiveStation } from '../data/live';
 import { counts, formatPercent, probabilities, titleCase } from '../data/stations';
 import type { Mode, Profile, Station } from '../data/types';
 import { DayChart } from './DayChart';
@@ -9,9 +10,22 @@ interface Props {
   mode: Mode;
   compact: boolean;
   onSlot: (slot: number) => void;
+  /** Live mode: the station's live state, null if the feed doesn't have it. Undefined outside live mode. */
+  live?: LiveStation | null;
 }
 
-export function StationDetail({ station, profile, slot, mode, compact, onSlot }: Props) {
+function LiveLine({ live }: { live: LiveStation | null }) {
+  if (!live) return <p>No live data</p>;
+  const closed = !live.renting && !live.returning ? 'closed' : !live.renting ? 'not renting' : !live.returning ? 'not taking returns' : null;
+  return (
+    <p>
+      Right now <strong>{liveCount(live, 'bikes')}</strong> bikes · <strong>{liveCount(live, 'docks')}</strong> free docks
+      {closed && <span className="muted"> · {closed}</span>}
+    </p>
+  );
+}
+
+export function StationDetail({ station, profile, slot, mode, compact, onSlot, live }: Props) {
   const probs = probabilities(profile, station.id, mode);
   const typical = counts(profile, station.id, mode);
   const count = typical[slot];
@@ -20,6 +34,7 @@ export function StationDetail({ station, profile, slot, mode, compact, onSlot }:
   return (
     <div className="station-detail">
       <h2>{titleCase(station.name)}</h2>
+      {live !== undefined && <LiveLine live={live} />}
       {count === null || p === null ? (
         <p>No data for this time</p>
       ) : (
