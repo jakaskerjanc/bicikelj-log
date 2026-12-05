@@ -18,7 +18,7 @@ export function DayChips({ day, onChange }: Props) {
           aria-pressed={d === day}
           onClick={() => onChange(d)}
         >
-          {dayName(d)[0]}
+          {dayName(d).slice(0, 2)}
         </button>
       ))}
     </div>

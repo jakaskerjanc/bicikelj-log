@@ -6,7 +6,7 @@ interface Props {
 /** Typical availability (any day and time) or live availability (right now), styled like the bikes/docks switch. */
 export function ViewToggle({ live, onChange }: Props) {
   return (
-    <div className="mode-toggle view-toggle" role="group" aria-label="Availability">
+    <div className="segmented view-toggle" role="group" aria-label="Availability">
       <button type="button" aria-pressed={!live} onClick={() => onChange(false)}>
         Typical
       </button>

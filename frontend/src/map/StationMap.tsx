@@ -237,7 +237,7 @@ export function StationMap({
         type: 'line',
         source: ROUTE,
         filter: ['==', ['get', 'leg'], 'bike'],
-        paint: { 'line-color': '#0b7a75', 'line-width': 5 },
+        paint: { 'line-color': '#0b7a75', 'line-width': 5 }, // --accent
       },
       LAYER,
     );
@@ -249,7 +249,8 @@ export function StationMap({
     });
     const bounds = new mapboxgl.LngLatBounds();
     for (const s of meta.stations) bounds.extend([s.lon, s.lat]);
-    map.fitBounds(bounds, { padding: 40, duration: 0 });
+    // The same padding as a route, so no station starts out hidden under the side column or the trip pill.
+    map.fitBounds(bounds, { padding: fitPaddingRef.current, duration: 0 });
   }, [loaded, meta]);
 
   // Recolour on every day/slot/mode/live/trip change: feature-state only, the source is never rebuilt.

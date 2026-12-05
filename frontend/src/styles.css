@@ -1,11 +1,36 @@
 :root {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color: #202124;
+  color: var(--text);
+  --text: #202124;
   --accent: #0b7a75;
+  --accent-soft: #e6f2f1;
   --muted: #5f6368;
   --line: #dadce0;
+  --hover: #f1f3f4;
+  --danger: #a3201d;
+  /* The start (A) and destination (B) pins on the map, and the badges in the From and To fields. */
+  --pin-from: #1a73e8;
+  --pin-to: #202124;
   --radius: 12px;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  /* Drawn height of every pill-shaped switch and day chip. */
+  --control-h: 30px;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Times change with the slider and the live feed; equal-width digits keep the text beside them still. */
+.when,
+.panel-status-end,
+.trip-header {
+  font-variant-numeric: tabular-nums;
 }
 
 * {
@@ -36,7 +61,7 @@ body,
   inset: 0;
   display: grid;
   place-items: center;
-  background: #f1f3f4;
+  background: var(--hover);
   color: var(--muted);
 }
 
@@ -78,7 +103,6 @@ body,
   align-items: center;
   gap: 2px;
   font-size: 12px;
-  font-style: italic;
   color: var(--muted);
 }
 
@@ -91,47 +115,85 @@ body,
 }
 
 .legend i {
-  width: 14px;
-  height: 6px;
+  width: 16px;
+  height: 8px;
   border-radius: 2px;
 }
 
-.mode-toggle {
-  display: flex;
-  overflow: hidden;
+/* ---- Pill switches (Typical / Live, Bikes / Docks, Leave at / Arrive by, Safe / Risky) ---- */
+.segmented {
+  display: inline-flex;
+  flex-shrink: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
 }
 
-.mode-toggle button {
-  padding: 4px 10px;
+/* The ends are rounded on the buttons, not clipped by the pill, so a button's tap area (below) may reach
+   past it. */
+.segmented button {
+  position: relative;
+  min-height: var(--control-h);
+  padding: 0 12px;
   border: 0;
   background: none;
+  color: inherit;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 
-.mode-toggle button[aria-pressed='true'] {
+.segmented button:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.segmented button:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button:hover {
+  background: var(--hover);
+}
+
+.segmented button[aria-pressed='true'] {
+  border-color: var(--accent);
   background: var(--accent);
   color: #fff;
 }
 
+/* A ring inside the button, so it doesn't spill onto the other half of the pill. */
+.segmented button:focus-visible {
+  outline-offset: -3px;
+}
+
+.segmented button[aria-pressed='true']:focus-visible {
+  outline-color: #fff;
+}
+
 .day-chips {
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 
 .chip {
-  width: 28px;
-  height: 28px;
+  position: relative;
+  width: var(--control-h);
+  height: var(--control-h);
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
+  color: inherit;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--hover);
 }
 
 .chip[aria-pressed='true'] {
@@ -194,7 +256,7 @@ body,
 }
 
 .error {
-  color: #a3201d;
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -229,9 +291,26 @@ body,
   border-radius: var(--radius);
 }
 
+/* Mapbox's own close button, sized and coloured like the app's other close buttons. */
+.mapboxgl-popup-close-button {
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.mapboxgl-popup-close-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .station-detail h2 {
-  margin: 0 24px 6px 0;
-  font-size: 15px;
+  margin: 0 32px 6px 0;
+  font-size: 16px;
 }
 
 .station-detail p {
@@ -300,16 +379,30 @@ body,
   background: var(--line);
 }
 
+/* ---- Round icon buttons: close, swap ---- */
+.icon-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .sheet-close {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: none;
-  font-size: 22px;
-  cursor: pointer;
 }
 
 @media (max-width: 639px) {
@@ -341,16 +434,40 @@ body,
     flex-wrap: wrap;
   }
 
+  .time-slider input {
+    height: 44px;
+  }
+}
+
+/* Phones: the switches and chips are drawn at 32 px but take taps over 44 px, an invisible strip above and
+   below each one; the rows they sit in are spaced so those strips don't overlap. */
+@media (max-width: 639px) {
+  :root {
+    --control-h: 32px;
+  }
+
+  .segmented button::after,
+  .chip::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  .chip::after {
+    inset: -6px;
+  }
+
+  .panel {
+    gap: 12px;
+  }
+
+  /* Spread across the panel on phones: a wide target per day for a thumb. */
   .day-chips {
     justify-content: space-between;
   }
 
-  .chip {
+  .icon-btn {
     width: 44px;
-    height: 44px;
-  }
-
-  .time-slider input {
     height: 44px;
   }
 }
@@ -376,11 +493,11 @@ body,
 }
 
 .endpoint-pin-from path {
-  fill: #1a73e8;
+  fill: var(--pin-from);
 }
 
 .endpoint-pin-to path {
-  fill: #202124;
+  fill: var(--pin-to);
 }
 
 .endpoint-pin text {
@@ -420,7 +537,7 @@ body,
   padding: 10px 16px;
   transform: translateX(-50%);
   border-radius: 999px;
-  background: #202124;
+  background: var(--text);
   color: #fff;
   font-size: 14px;
   box-shadow: var(--shadow);
@@ -472,10 +589,34 @@ body,
   position: relative;
 }
 
+.trip-badge {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.trip-badge-from {
+  background: var(--pin-from);
+}
+
+.trip-badge-to {
+  background: var(--pin-to);
+}
+
 .trip-input {
   width: 100%;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 10px 0 34px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
@@ -486,22 +627,6 @@ body,
 .trip-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
-}
-
-.trip-icon-btn {
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  font-size: 20px;
-  line-height: 1;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.trip-icon-btn:hover {
-  background: #f1f3f4;
 }
 
 .trip-suggestions {
@@ -534,7 +659,7 @@ body,
 
 .trip-option:hover,
 .trip-option:focus-visible {
-  background: #e6f2f1;
+  background: var(--accent-soft);
   outline: none;
 }
 
@@ -562,27 +687,6 @@ body,
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.trip-toggle {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-.trip-toggle button {
-  padding: 6px 10px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.trip-toggle button[aria-pressed='true'] {
-  background: var(--accent);
-  color: #fff;
 }
 
 .trip-status,
@@ -644,7 +748,7 @@ body,
 .trip-chance {
   font-size: 13px;
   font-weight: 600;
-  color: #202124;
+  color: var(--text);
 }
 
 .trip-chance-dot {
@@ -657,7 +761,7 @@ body,
 
 .trip-chance.warn,
 .trip-note.warn {
-  color: #a3201d;
+  color: var(--danger);
 }
 
 .trip-chance.warn::before {
@@ -676,16 +780,6 @@ body,
   .trip-input {
     min-height: 44px;
     font-size: 16px; /* stops iOS zooming into the field */
-  }
-
-  .trip-icon-btn {
-    width: 44px;
-    height: 44px;
-  }
-
-  .trip-toggle button {
-    min-height: 44px;
-    padding: 0 12px;
   }
 
   .trip-retry {
@@ -767,6 +861,10 @@ body,
   cursor: pointer;
 }
 
+.info-btn:hover {
+  background: var(--accent-soft);
+}
+
 .info-backdrop {
   position: fixed;
   inset: 0;
@@ -789,8 +887,8 @@ body,
 }
 
 .info-dialog h2 {
-  margin: 0 0 8px;
-  font-size: 17px;
+  margin: 0 40px 8px 0;
+  font-size: 16px;
 }
 
 .info-dialog p {
@@ -819,23 +917,17 @@ body,
   height: 40px;
   margin: -8px -8px -8px 0;
   border-radius: 50%;
-  color: #202124;
+  color: var(--text);
 }
 
 .info-gh:hover {
-  background: #f1f3f4;
+  background: var(--hover);
 }
 
 .info-close {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  background: none;
-  font-size: 22px;
-  cursor: pointer;
+  top: 8px;
+  right: 8px;
 }
 
 @media (max-width: 639px) {

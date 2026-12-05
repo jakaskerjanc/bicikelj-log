@@ -27,10 +27,10 @@ describe('TypicalPanel', () => {
     expect(screen.getByText('Monday, 9:00 AM')).toBeInTheDocument();
   });
 
-  it('day chips read M T W T F S S, Monday first, with the current day pressed', () => {
+  it('day chips read Mo Tu We Th Fr Sa Su, Monday first, with the current day pressed', () => {
     setup();
     const chips = screen.getAllByRole('button').filter((b) => b.classList.contains('chip'));
-    expect(chips.map((c) => c.textContent).join(' ')).toBe('M T W T F S S');
+    expect(chips.map((c) => c.textContent).join(' ')).toBe('Mo Tu We Th Fr Sa Su');
     expect(screen.getByRole('button', { name: 'Monday' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Sunday' })).toHaveAttribute('aria-pressed', 'false');
   });

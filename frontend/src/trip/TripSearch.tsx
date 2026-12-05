@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Station } from '../data/types';
+import { Icon } from '../controls/Icon';
 import { PlaceField } from './PlaceField';
+import { THRESHOLD } from './plan';
 import type { Risk, TimeMode, TripChoice } from './types';
 
 export interface TripSearchProps {
@@ -25,9 +27,12 @@ const TIME_MODES: { mode: TimeMode; label: string }[] = [
   { mode: 'arrive', label: 'Arrive by' },
 ];
 
-const RISKS: { risk: Risk; label: string }[] = [
-  { risk: 'safe', label: 'Safe' },
-  { risk: 'risky', label: 'Risky' },
+const inTen = (risk: Risk) => Math.round(THRESHOLD[risk] * 10);
+
+/** The tooltips say what each choice means: the chance a pickup or drop-off station needs. */
+const RISKS: { risk: Risk; label: string; hint: string }[] = [
+  { risk: 'safe', label: 'Safe', hint: `Prefer stations with a ${inTen('safe')} in 10 chance of a bike or free dock` },
+  { risk: 'risky', label: 'Risky', hint: `Accept a ${inTen('risky')} in 10 chance for a shorter trip` },
 ];
 
 export function TripSearch({
@@ -76,19 +81,24 @@ export function TripSearch({
         </div>
         <button
           type="button"
-          className="trip-icon-btn"
+          className="icon-btn"
           aria-label="Swap"
+          title="Swap start and destination"
           onClick={() => onInputs((prev) => ({ ...prev, from: prev.to, to: prev.from }))}
         >
-          ⇅
+          <Icon name="swap" />
         </button>
-        <button type="button" className="trip-icon-btn" aria-label="Close trip"
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Close trip"
+          title="Close trip"
           onClick={() => {
             setCloses((n) => n + 1);
             onClose();
           }}
         >
-          ×
+          <Icon name="close" />
         </button>
       </div>
       {pickTarget && (
@@ -97,7 +107,7 @@ export function TripSearch({
         </p>
       )}
       <div className="trip-row">
-        <div className="trip-toggle" role="group" aria-label="Time is for">
+        <div className="segmented" role="group" aria-label="Time is for">
           {TIME_MODES.map((m) => (
             <button
               key={m.mode}
@@ -109,12 +119,13 @@ export function TripSearch({
             </button>
           ))}
         </div>
-        <div className="trip-toggle" role="group" aria-label="Risk of a bad station">
+        <div className="segmented" role="group" aria-label="Risk of a bad station">
           {RISKS.map((r) => (
             <button
               key={r.risk}
               type="button"
               aria-pressed={inputs.risk === r.risk}
+              title={r.hint}
               onClick={() => onInputs((prev) => ({ ...prev, risk: r.risk }))}
             >
               {r.label}
