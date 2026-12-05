@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LIVE_STATUS_URL } from './config';
+import { InfoButton } from './controls/InfoButton';
 import { TypicalPanel } from './controls/TypicalPanel';
 import { NO_LIVE, isStale } from './data/live';
 import type { Day, Mode } from './data/types';
@@ -281,6 +282,8 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
           {availability}
         </>
       )}
+      {/* On mobile the open trip card spans the top, so the button steps aside while it is open. */}
+      {(desktop || !tripOpen) && <InfoButton />}
       {notice && (
         <div role="alert" className="toast">
           {notice.text}
