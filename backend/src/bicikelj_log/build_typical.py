@@ -13,7 +13,7 @@ from .log import log
 from .models import station_list
 from .storage import BlobStore, PublicStore
 from .typical import (
-    TZ, SlotAccumulator, build_profiles, has_any_value, meta_document,
+    TZ, SlotAccumulator, build_calibrated, has_any_value, meta_document,
     profile_document, window_days,
 )
 
@@ -56,7 +56,7 @@ def run(raw: BlobStore, public: PublicStore, *, now: datetime) -> int:
         daily = accumulator.daily_values()
         stations = station_list(raw.latest_station_info())
         stats.stations = len(stations)
-        profiles = build_profiles(daily, today)
+        profiles = build_calibrated(daily, today)
         ids = [s["id"] for s in stations]
         docs = {dt: profile_document(dt, profiles[dt], ids) for dt in DAY_TYPES}
         if not has_any_value(docs.values()):

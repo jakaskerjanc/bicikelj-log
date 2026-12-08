@@ -4,6 +4,7 @@ raw JSONL lines -> SlotAccumulator -> daily slot values -> build_profiles()
 -> profile_document() / meta_document().
 """
 import json
+from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -19,6 +20,11 @@ HALF_LIFE_DAYS = 14
 # each night (empirical Bayes, see empirical_k); K_FALLBACK is used when there is too little data.
 K_FALLBACK = 8.0
 K_MIN, K_MAX = 2.0, 1000.0
+# Calibration (review §3.2): refit every night on the previous CAL_DAYS days' outcomes.
+CAL_DAYS = 21
+CAL_BINS = 20
+CAL_MIN_PAIRS = 1000  # per field; fewer and the raw probabilities are published
+CAL_MIN_BIN = 100  # a bin with fewer pairs is pooled with the next one (the last into the previous)
 SLOT_MINUTES = 15
 SLOTS_PER_DAY = 24 * 60 // SLOT_MINUTES
 FIELDS = ("bikes", "docks", "p_empty", "p_full")
@@ -48,11 +54,12 @@ class Recipe:
     half_life_days: float = HALF_LIFE_DAYS
     k: float | None = None  # None: empirical Bayes per field, K_FALLBACK without enough data
     smooth_probabilities: bool = True  # [1, 2, 1] over neighbouring slots
+    calibrate: bool = True  # map p_empty / p_full to observed frequencies (build_calibrated)
 
 
 PRODUCTION = Recipe()
 # The recipe published until 2026-12 (spec 2026-09-23), kept for the backtest and the golden test.
-LEGACY = Recipe(half_life_days=21, k=2.0, smooth_probabilities=False)
+LEGACY = Recipe(half_life_days=21, k=2.0, smooth_probabilities=False, calibrate=False)
 
 
 def local_slot(ts: int) -> tuple[date, int]:
@@ -197,12 +204,72 @@ class Profile:
     stations: dict[str, dict[str, list[float | None]]]
 
 
+@dataclass
+class Calibration:
+    """Monotone map raw p -> observed frequency: linear between knots, flat beyond the ends."""
+    x: list[float]  # knots: mean raw p of each non-empty bin, increasing
+    y: list[float]  # observed frequency there, non-decreasing
+    n: list[int]  # pairs per bin
+
+    def __call__(self, p: float | None) -> float | None:
+        if p is None:
+            return None
+        i = bisect_right(self.x, p)
+        if i == 0:
+            return self.y[0]
+        if i == len(self.x):
+            return self.y[-1]
+        x0, x1, y0, y1 = self.x[i - 1], self.x[i], self.y[i - 1], self.y[i]
+        return y0 + (y1 - y0) * (p - x0) / (x1 - x0)
+
+
+def fit_calibration(pairs: Iterable[tuple[float, float]]) -> Calibration | None:
+    """CAL_BINS equal-width bins of raw p, then pool-adjacent-violators so the map is monotone."""
+    sums = [[0.0, 0.0, 0] for _ in range(CAL_BINS)]  # Σp, Σy, n
+    for p, y in pairs:
+        b = sums[min(CAL_BINS - 1, max(0, int(p * CAL_BINS)))]
+        b[0] += p
+        b[1] += y
+        b[2] += 1
+    if sum(b[2] for b in sums) < CAL_MIN_PAIRS:
+        return None
+    pooled: list[list[float]] = []  # bins with at least CAL_MIN_BIN pairs
+    carry = [0.0, 0.0, 0]
+    for sp, sy, n in sums:
+        carry = [carry[0] + sp, carry[1] + sy, carry[2] + n]
+        if carry[2] >= CAL_MIN_BIN:
+            pooled.append(carry)
+            carry = [0.0, 0.0, 0]
+    if carry[2]:
+        if pooled:
+            pooled[-1] = [a + b for a, b in zip(pooled[-1], carry, strict=True)]
+        else:
+            pooled.append(carry)
+    blocks: list[list] = []  # [Σy, n, [(x, n) of member bins]]
+    for sp, sy, n in pooled:
+        blocks.append([sy, n, [(sp / n, int(n))]])
+        while len(blocks) >= 2 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+            sy2, n2, m2 = blocks.pop()
+            blocks[-1][0] += sy2
+            blocks[-1][1] += n2
+            blocks[-1][2] += m2
+    xs, ys, ns = [], [], []
+    for sy, n, members in blocks:
+        for x, m in members:
+            xs.append(x)
+            ys.append(sy / n)
+            ns.append(m)
+    return Calibration(xs, ys, ns)
+
+
 class ProfileSet(dict[str, Profile]):
     """One build's profiles by day type, plus what the build estimated along the way."""
 
     def __init__(self, profiles: Mapping[str, Profile], *, k: Mapping[str, float]) -> None:
         super().__init__(profiles)
         self.k = dict(k)  # shrinkage K per field
+        self.calibration: dict[str, Calibration | None] = {"p_empty": None, "p_full": None}
+        self.calibration_days: list[date] = []  # days whose outcomes the calibration was fitted on
 
 
 class _WeightedSum:
@@ -228,10 +295,18 @@ def _prior_group(dt: DayType) -> str:
     return "weekday" if dt in WEEKDAY_TYPES else "weekend"
 
 
-def build_profiles(daily: DailySlots, build_date: date, recipe: Recipe = PRODUCTION) -> ProfileSet:
-    """Steps 2-3: recency-weighted, shrunk estimate per (station, day type, slot)."""
+def build_profiles(
+    daily: DailySlots, build_date: date, recipe: Recipe = PRODUCTION, *,
+    since: date | None = None, only: DayType | None = None,
+) -> ProfileSet:
+    """Steps 2-3: recency-weighted, shrunk estimate per (station, day type, slot), before calibration.
+
+    since: ignore days before it (the start of what the nightly job loaded).
+    only: compute just this day type's profile (others stay empty); used to fit the calibration.
+    """
     window = {d: (day_type(d), weight(d, build_date, recipe.half_life_days))
-              for d in window_days(build_date, recipe.window_days)}
+              for d in window_days(build_date, recipe.window_days) if since is None or d >= since}
+    wanted = DAY_TYPES if only is None else {only, DayType.SUN} if only == DayType.HOLIDAY else {only}
     by_type: dict[tuple[str, str, int], _WeightedSum] = {}
     by_group: dict[tuple[str, str, int], _WeightedSum] = {}
     weekday_samples: dict[tuple[str, int, str], list[SlotValues]] = {}
@@ -265,6 +340,8 @@ def build_profiles(daily: DailySlots, build_date: date, recipe: Recipe = PRODUCT
     empty = _WeightedSum()
     for sid in stations:
         for dt in DAY_TYPES:  # "holiday" is last, so its prior ("sun") is already final
+            if dt not in wanted:
+                continue
             out = {f: [None] * SLOTS_PER_DAY for f in FIELDS}
             for slot in range(SLOTS_PER_DAY):
                 own_sum = by_type.get((sid, dt, slot), empty)
@@ -283,6 +360,71 @@ def build_profiles(daily: DailySlots, build_date: date, recipe: Recipe = PRODUCT
                 out["p_empty"] = smooth_121(out["p_empty"])
                 out["p_full"] = smooth_121(out["p_full"])
     return profiles
+
+
+def calibration_pairs(daily: DailySlots, day: date, profile: Profile) -> dict[str, list[tuple[float, float]]]:
+    """(predicted p, observed share of polls) for every station-slot of `day` that has both."""
+    pairs: dict[str, list[tuple[float, float]]] = {"p_empty": [], "p_full": []}
+    for sid, values in profile.stations.items():
+        for slot in range(SLOTS_PER_DAY):
+            actual = daily.get(SlotKey(sid, day, slot))
+            if actual is None:
+                continue
+            for f in ("p_empty", "p_full"):
+                p = values[f][slot]
+                if p is not None:
+                    pairs[f].append((p, getattr(actual, f)))
+    return pairs
+
+
+def build_calibrated(daily: DailySlots, today: date, recipe: Recipe = PRODUCTION) -> ProfileSet:
+    """What the nightly job publishes: build_profiles, then p_empty / p_full mapped to observed frequencies.
+
+    The map is fitted leave-future-out: for each of the CAL_DAYS days before today, the profile that
+    would have been built that morning (from the data the job loaded, i.e. never before
+    today - window_days) is compared with that day's outcome. Holidays are left out.
+    """
+    profiles = build_profiles(daily, today, recipe)
+    if not recipe.calibrate:
+        return profiles
+    since = today - timedelta(days=recipe.window_days)
+    pairs: dict[str, list[tuple[float, float]]] = {"p_empty": [], "p_full": []}
+    for day in window_days(today, CAL_DAYS):
+        dt = day_type(day)
+        if dt == DayType.HOLIDAY:
+            continue
+        past = build_profiles(daily, day, recipe, since=since, only=dt)
+        got = calibration_pairs(daily, day, past[dt])
+        if got["p_empty"]:
+            profiles.calibration_days.append(day)
+        for f in pairs:
+            pairs[f].extend(got[f])
+    for f in pairs:
+        cal = profiles.calibration[f] = fit_calibration(pairs[f])
+        if cal is None:
+            continue
+        for profile in profiles.values():
+            for values in profile.stations.values():
+                values[f] = [cal(p) for p in values[f]]
+    return profiles
+
+
+def _calibration_meta(profiles: ProfileSet) -> dict:
+    days = profiles.calibration_days
+
+    def one(cal: Calibration | None) -> dict | None:
+        if cal is None:
+            return None
+        return {"x": [round(x, 4) for x in cal.x], "y": [round(y, 4) for y in cal.y], "n": cal.n}
+
+    return {
+        "method": "binned isotonic, refitted nightly on the previous days' outcomes",
+        "from": days[0].isoformat() if days else None,
+        "to": days[-1].isoformat() if days else None,
+        "days": len(days),
+        "p_empty": one(profiles.calibration["p_empty"]),
+        "p_full": one(profiles.calibration["p_full"]),
+    }
 
 
 def _round(field: str, values: list[float | None]) -> list[float | None]:
@@ -309,6 +451,7 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
         "k": round(profiles.k["bikes"], 1),  # v1 readers expect one number
         "k_by_field": {f: round(profiles.k[f], 1) for f in FIELDS},
         "probability_smoothing": [1, 2, 1],
+        "calibration": _calibration_meta(profiles),
         "profiles": {dt: {"days_used": round(profiles[dt].days_used, 1)} for dt in DAY_TYPES},
         "holidays": upcoming_holidays(generated_at.astimezone(TZ).date()),
         "stations": stations,

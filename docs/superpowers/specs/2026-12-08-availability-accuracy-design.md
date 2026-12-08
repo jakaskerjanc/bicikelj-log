@@ -34,3 +34,37 @@ removed, and the field meanings stay the same (bikes, docks, p_empty, p_full per
   the 2026-09 recipe, kept for the backtest and the golden test.
 - Not done: the damped "last 7 days" level correction (review R4). It was the largest single
   MAE gain in the review but was not in the scope of this change; see the follow-ups in the PR.
+
+## 2. Calibrated probabilities (review §3.2, §4.4, R2)
+
+Raw `p_empty` / `p_full` were over-confident: cells published at 0.6–0.8 were empty about 42 % of
+the time. The job now publishes calibrated probabilities (`typical.build_calibrated`):
+
+1. Build today's profiles as in §1.
+2. **Fit, leave-future-out.** For each of the 21 days D before today (holidays skipped), rebuild the
+   profile of D's day type exactly as the job would have built it on the morning of D, from the data
+   the job has loaded (so never older than today − 56 days: the oldest of those rebuilds sees 35 days
+   instead of 56, which with a 14-day half-life carries ≥ 82 % of the weight). Pair each
+   station-slot's predicted p with D's observed share of empty (full) polls.
+3. Bin the pairs into 20 equal-width bins of predicted p; bins with < 100 pairs are pooled with the
+   next one; pool-adjacent-violators makes the map monotone. The map is linear between bin centres
+   (mean p in the bin) and flat beyond the ends. Fewer than 1,000 pairs: no map, raw values published.
+4. Apply the map to every profile's `p_empty` / `p_full` (bikes and docks are untouched).
+
+The fitted maps are published in `meta.json`:
+
+```json
+"calibration": {
+  "method": "binned isotonic, refitted nightly on the previous days' outcomes",
+  "from": "2026-11-17", "to": "2026-12-07", "days": 21,
+  "p_empty": {"x": [0.0101, 0.0727, ...], "y": [0.0209, 0.0565, ...], "n": [105470, 25651, ...]},
+  "p_full": {...}
+}
+```
+
+On 2026-12-08 the p_empty map sends 0.01 → 0.02, 0.22 → 0.14, 0.42 → 0.27 and 0.67 → 0.45, close
+to the review's `p_cal ≈ 0.55·p` above 0.2. The frontend's colour thresholds (0.1 / 0.3 / 0.6) are
+unchanged: they now mean what they say, and fewer stations are painted red or orange.
+
+Cost: 21 extra single-day-type builds. On the real 57-file window the whole job took 76 s and
+436 MB peak RSS locally (was 21 s / 391 MB); the job has 0.5 vCPU, 1 GiB and a 900 s timeout.

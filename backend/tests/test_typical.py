@@ -1,12 +1,12 @@
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
 from bicikelj_log.models import station_list
 from bicikelj_log.typical import (
     FIELDS, K_FALLBACK, LEGACY, SLOTS_PER_DAY, Profile, ProfileSet, Recipe, SlotAccumulator,
-    SlotValues, build_profiles, empirical_k, has_any_value, local_slot, meta_document,
+    DailySlots, SlotValues, build_profiles, empirical_k, has_any_value, local_slot, meta_document,
     profile_document, shrink, smooth_121, weight, window_days,
 )
 from tests.conftest import status_line as line
@@ -352,3 +352,116 @@ def test_fixed_k_recipe():
     assert p.k == dict.fromkeys(FIELDS, 4.0)
     # Monday: own mean 10 (n = 1), weekday prior 5 -> (1*10 + 4*5) / 5
     assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(6.0)
+
+
+# ---- calibration of p_empty / p_full (review §3.2, §4.4) --------------------
+
+from bicikelj_log.typical import (  # noqa: E402
+    CAL_MIN_PAIRS, Calibration, build_calibrated, calibration_pairs, fit_calibration,
+)
+
+
+def test_calibration_interpolates_and_clamps():
+    cal = Calibration(x=[0.1, 0.5], y=[0.05, 0.25], n=[10, 10])
+    assert cal(0.0) == 0.05
+    assert cal(0.3) == pytest.approx(0.15)
+    assert cal(0.9) == 0.25
+    assert cal(None) is None
+
+
+def test_fit_calibration_maps_overconfident_p_to_observed_rate():
+    # p = 0.6 was empty 30 % of the time, p = 0.0 1 % of the time.
+    pairs = [(0.6, 1.0)] * 300 + [(0.6, 0.0)] * 700 + [(0.0, 1.0)] * 10 + [(0.0, 0.0)] * 990
+    cal = fit_calibration(pairs)
+    assert cal(0.6) == pytest.approx(0.3)
+    assert cal(0.0) == pytest.approx(0.01)
+    assert cal(0.3) == pytest.approx(0.155)  # interpolated between the two bins
+
+
+def test_fit_calibration_is_monotone():
+    # A noisy bin (0.45) that observed more than the bin above it is pooled with it.
+    pairs = [(0.45, 1.0)] * 600 + [(0.45, 0.0)] * 400 + [(0.65, 1.0)] * 400 + [(0.65, 0.0)] * 600
+    cal = fit_calibration(pairs)
+    assert cal.y == sorted(cal.y)
+    assert cal(0.45) == pytest.approx(0.5) and cal(0.65) == pytest.approx(0.5)
+
+
+def test_fit_calibration_needs_enough_pairs():
+    assert fit_calibration([(0.5, 1.0)] * (CAL_MIN_PAIRS - 1)) is None
+
+
+def test_calibration_pairs_compare_a_build_with_its_own_day():
+    day = date(2026, 9, 21)  # Monday
+    daily = {("1", day, 32): SlotValues(0, 9, 1.0, 0.0), ("2", day, 32): SlotValues(3, 9, 0.0, 0.5)}
+    prof = Profile(days_used=1.0, stations={
+        "1": {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.4] * 96, "p_full": [0.1] * 96},
+    })
+    pairs = calibration_pairs(daily, day, prof)
+    assert pairs == {"p_empty": [(0.4, 1.0)], "p_full": [(0.1, 0.0)]}  # station 2 has no prediction
+
+
+def _overconfident_history(today: date) -> DailySlots:
+    """Six weeks where every station-slot is empty on alternate weeks: raw p_empty swings, truth is 0.5."""
+    daily = {}
+    for back in range(1, 43):
+        day = today - timedelta(days=back)
+        empty = (back // 7) % 2 == 0
+        for sid in [str(i) for i in range(30)]:
+            for slot in range(32, 48):
+                daily[(sid, day, slot)] = SlotValues(0.0 if empty else 5.0, 5.0, float(empty), 0.0)
+    return daily
+
+
+def test_build_calibrated_applies_a_map_fitted_on_past_days_only():
+    today = date(2026, 12, 1)
+    daily = _overconfident_history(today)
+    daily[("0", today, 40)] = SlotValues(0, 0, 1.0, 1.0)  # today's partial data must not be used
+    p = build_calibrated(daily, today)
+    raw = build_profiles(daily, today)
+    assert p.calibration["p_empty"] is not None
+    assert p.calibration_days[0] == today - timedelta(days=21)
+    assert p.calibration_days[-1] == today - timedelta(days=1)
+    for dt in ("mon", "sat"):
+        got = p[dt].stations["1"]["p_empty"][40]
+        assert got == pytest.approx(p.calibration["p_empty"](raw[dt].stations["1"]["p_empty"][40]))
+    assert p["mon"].stations["1"]["bikes"] == raw["mon"].stations["1"]["bikes"]  # counts untouched
+
+
+def test_build_calibrated_without_enough_history_publishes_raw():
+    today = date(2026, 12, 1)
+    daily = {("1", today - timedelta(days=1), 40): SlotValues(1, 1, 0.5, 0.0)}
+    p = build_calibrated(daily, today)
+    assert p.calibration == {"p_empty": None, "p_full": None}
+    assert p["mon"].stations["1"]["p_empty"] == build_profiles(daily, today)["mon"].stations["1"]["p_empty"]
+
+
+def test_legacy_recipe_is_not_calibrated():
+    today = date(2026, 12, 1)
+    p = build_calibrated(_overconfident_history(today), today, LEGACY)
+    assert p.calibration == {"p_empty": None, "p_full": None}
+
+
+def test_meta_records_the_calibration_map():
+    profiles = ProfileSet({dt: Profile(days_used=0.0, stations={})
+                           for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")},
+                          k=dict.fromkeys(FIELDS, 8.0))
+    profiles.calibration = {"p_empty": Calibration(x=[0.01234, 0.5], y=[0.02, 0.25], n=[900, 100]),
+                            "p_full": None}
+    profiles.calibration_days = [date(2026, 11, 10), date(2026, 11, 30)]
+    meta = meta_document(profiles, station_list(INFO), datetime(2026, 12, 1, 1, 30, tzinfo=timezone.utc))
+    assert meta["calibration"] == {
+        "method": "binned isotonic, refitted nightly on the previous days' outcomes",
+        "from": "2026-11-10", "to": "2026-11-30", "days": 2,
+        "p_empty": {"x": [0.0123, 0.5], "y": [0.02, 0.25], "n": [900, 100]},
+        "p_full": None,
+    }
+
+
+def test_fit_calibration_pools_sparse_bins_into_their_neighbour():
+    from bicikelj_log.typical import CAL_MIN_BIN
+    pairs = [(0.0, 0.0)] * 2000 + [(0.5, 0.0)] * (CAL_MIN_BIN - 1) + [(0.62, 1.0)] * 4 + [(0.86, 1.0)] * 4
+    cal = fit_calibration(pairs)
+    # The 0.5, 0.62 and 0.86 bins are too thin alone: they become one knot at their mean p.
+    assert len(cal.x) == 2
+    assert cal.n == [2000, CAL_MIN_BIN + 7]
+    assert cal.y[1] == pytest.approx(8 / (CAL_MIN_BIN + 7))
