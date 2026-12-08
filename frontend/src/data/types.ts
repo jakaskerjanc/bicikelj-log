@@ -37,6 +37,11 @@ export interface Meta {
   stations: Station[];
   /** Upcoming public holidays as ISO dates (YYYY-MM-DD); empty if the backend doesn't publish any. */
   holidays: string[];
+  /**
+   * Weekdays read from another day's profile, ISO date → day (e.g. Christmas week → 'sat'); empty when
+   * meta.json has none (published before 2026-12).
+   */
+  specialDays: Record<string, Day>;
   /** Null when meta.json has none (published before 2026-12) or it is malformed. */
   nowcast: NowcastTable | null;
 }

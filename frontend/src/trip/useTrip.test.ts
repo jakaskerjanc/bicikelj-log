@@ -372,6 +372,16 @@ describe('useTrip', () => {
       await ready(result);
       expect(bikeOf(result.current).limitedData).toBe(true);
     });
+
+    it('reads the profile meta.json names for a special day (Christmas Eve -> Saturday)', async () => {
+      mockFetch(routes());
+      const special = { ...META, specialDays: { '2026-12-24': 'sat' as const } };
+      const { result } = render(
+        props({ meta: special, inputs: inputs({ date: '2026-12-24' }), profiles: profiles({ sat: thin('sat') }) }),
+      );
+      await ready(result);
+      expect(bikeOf(result.current).limitedData).toBe(true);
+    });
   });
 
   it('plans once under StrictMode, whose double-invoked effects must not leave a second request behind', async () => {

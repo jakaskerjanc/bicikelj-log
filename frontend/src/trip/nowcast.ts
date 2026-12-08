@@ -9,7 +9,7 @@
 
 import { isStale, liveCount, type LiveStatus } from '../data/live';
 import type { Day, Mode, NowcastTable, Profile } from '../data/types';
-import { profileSlot } from './time';
+import { profileSlot, type DayCalendar } from './time';
 
 /** Live data is used for times up to this far ahead. */
 export const NOWCAST_HORIZON_MS = 8 * 60 * 60 * 1000;
@@ -73,8 +73,8 @@ export function tableChance(
   return a + (b - a) * f;
 }
 
-function typicalAt(profiles: Profiles, holidays: ReadonlySet<string>, id: string, at: Date) {
-  const { day, slot } = profileSlot(at, holidays);
+function typicalAt(profiles: Profiles, calendar: DayCalendar, id: string, at: Date) {
+  const { day, slot } = profileSlot(at, calendar);
   const station = profiles[day]?.stations[id];
   return station ? { station, slot } : null;
 }
@@ -83,7 +83,7 @@ function typicalAt(profiles: Profiles, holidays: ReadonlySet<string>, id: string
 export function nowcastCount(
   ctx: LiveContext | null,
   profiles: Profiles,
-  holidays: ReadonlySet<string>,
+  calendar: DayCalendar,
   id: string,
   mode: Mode,
   at: Date,
@@ -92,8 +92,8 @@ export function nowcastCount(
   const lead = leadMinutes(ctx, at);
   const live = ctx.live.stations[id];
   if (lead === null || !live) return null;
-  const then = typicalAt(profiles, holidays, id, at);
-  const now = typicalAt(profiles, holidays, id, ctx.now);
+  const then = typicalAt(profiles, calendar, id, at);
+  const now = typicalAt(profiles, calendar, id, ctx.now);
   const typicalThen = then?.station[mode][then.slot];
   const typicalNow = now?.station[mode][now.slot];
   if (typicalThen === null || typicalThen === undefined || typicalNow === null || typicalNow === undefined) return null;
@@ -105,7 +105,7 @@ export function nowcastCount(
 export function nowcastChance(
   ctx: LiveContext | null,
   profiles: Profiles,
-  holidays: ReadonlySet<string>,
+  calendar: DayCalendar,
   id: string,
   role: 'pickup' | 'dropoff',
   at: Date,
@@ -114,7 +114,7 @@ export function nowcastChance(
   const lead = leadMinutes(ctx, at);
   const live = ctx.live.stations[id];
   if (lead === null || !live) return null;
-  const then = typicalAt(profiles, holidays, id, at);
+  const then = typicalAt(profiles, calendar, id, at);
   const p = then?.station[role === 'pickup' ? 'p_empty' : 'p_full'][then.slot];
   if (p === null || p === undefined) return null;
   const count = liveCount(live, role === 'pickup' ? 'bikes' : 'docks');

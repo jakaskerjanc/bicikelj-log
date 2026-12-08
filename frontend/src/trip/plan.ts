@@ -4,7 +4,7 @@
 import type { Day, Profile, Station } from '../data/types';
 import { distanceM } from './geo';
 import { nowcastChance, type LiveContext } from './nowcast';
-import { profileSlot } from './time';
+import { profileSlot, type DayCalendar } from './time';
 import type { LngLat, Risk, TimeMode } from './types';
 
 /** Stations further than this (straight-line) from the start or end are not considered. */
@@ -95,15 +95,15 @@ export function timeline(time: Date, mode: TimeMode, legs: LegSeconds): Timeline
  */
 export function stationChance(
   profiles: Profiles,
-  holidays: ReadonlySet<string>,
+  calendar: DayCalendar,
   id: string,
   role: 'pickup' | 'dropoff',
   at: Date,
   live: LiveContext | null = null,
 ): number | null {
-  const adjusted = nowcastChance(live, profiles, holidays, id, role, at);
+  const adjusted = nowcastChance(live, profiles, calendar, id, role, at);
   if (adjusted !== null) return adjusted;
-  const { day, slot } = profileSlot(at, holidays);
+  const { day, slot } = profileSlot(at, calendar);
   const station = profiles[day]?.stations[id];
   if (!station) return null;
   const p = (role === 'pickup' ? station.p_empty : station.p_full)[slot];
@@ -150,7 +150,7 @@ export function selectStations(
   q: SelectQuery,
   stations: Station[],
   profiles: Profiles,
-  holidays: ReadonlySet<string>,
+  calendar: DayCalendar,
   live: LiveContext | null = null,
 ): Selection {
   const pickups = stations.filter((s) => distanceM(q.from, s) <= MAX_WALK_M);
@@ -173,8 +173,8 @@ export function selectStations(
       walk2: walkSeconds(dropoff, q.to),
     };
     const { atPickup, atDropoff } = timeline(q.time, q.timeMode, estimate);
-    const pickupChance = stationChance(profiles, holidays, pickup.id, 'pickup', atPickup, live);
-    const dropoffChance = stationChance(profiles, holidays, dropoff.id, 'dropoff', atDropoff, live);
+    const pickupChance = stationChance(profiles, calendar, pickup.id, 'pickup', atPickup, live);
+    const dropoffChance = stationChance(profiles, calendar, dropoff.id, 'dropoff', atDropoff, live);
     if (pickupChance !== null) anyPickupData = true;
     if (pickupChance === null || dropoffChance === null) continue;
     candidates.push({ pickup, dropoff, estimate, total: totalSeconds(estimate), pickupChance, dropoffChance });

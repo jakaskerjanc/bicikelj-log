@@ -95,3 +95,29 @@ with the live `station_status` feed (`frontend/src/trip/nowcast.ts`):
   refreshed every 30 s. The trip is re-planned once when live data first arrives, not on every
   refresh, so the chosen stations do not jump around. Directions legs are cached, so this costs
   no extra routing requests for the same stations.
+
+## 4. Special-day calendar (review §3.5, R5)
+
+`daytypes.special_day(date)` marks **reduced** weekdays (never weekends or public holidays, which
+already have their own types): weekdays of the Christmas week (24–31 Dec and 1–2 Jan that are not
+holidays; 2026: 24, 28, 29, 30, 31 Dec, which is also the school and university Christmas break)
+and bridge days (a Monday before a Tuesday holiday or a Friday after a Thursday holiday, e.g.
+26 Jun 2026, 26 Apr 2027). Public holidays still come from the `holidays` package.
+
+- Reduced days are **left out of every profile's training data**, so they don't pull the normal
+  weekday profiles down for weeks afterwards, and are **published as using the Saturday profile**:
+  there is no history of such days yet (data starts Sep 2026), commuter flows are much weaker, and
+  the review suggested a Saturday prior. They are also left out of the calibration and nowcast fits.
+- **School breaks (autumn, winter, May Day) are deliberately not special.** The first version left
+  them out of training. The backtest showed that costs accuracy: on the Oct–Nov window (which
+  contains the 26–30 Oct autumn break), production vs legacy was bikes MAE −0.6 % / empty-Brier
+  −9.1 % / full-Brier −11.8 % with the exclusion and −2.0 % / −11.0 % / −12.2 % without it. That
+  matches the review (§3.5: errors in the autumn break were not unusual). The `holidays` package
+  has no Slovenian school-break data, so a school calendar would also need yearly hand maintenance.
+- **Design choice, least invasive:** no new day type or file. `meta.json` gets
+  `"special_days": {"2026-12-24": "sat", "2026-12-28": "sat", ...}` (next 365 days). The trip
+  planner reads a date as: public holiday → Sunday (unchanged), special day → the named profile,
+  otherwise its weekday. Old frontends ignore the field and keep treating these days as normal
+  weekdays (the behaviour before this change); new frontends with an old `meta.json` see no
+  special days.
+- The map's day chips stay Mon–Sun: they pick a day of the week, not a date.

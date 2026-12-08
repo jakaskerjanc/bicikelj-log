@@ -9,9 +9,9 @@ import {
   tableChance,
   type LiveContext,
 } from './nowcast';
-import { ljubljanaInstant } from './time';
+import { ljubljanaInstant, type DayCalendar } from './time';
 
-const NO_HOLIDAYS: ReadonlySet<string> = new Set();
+const NO_HOLIDAYS: DayCalendar = new Map();
 const MONDAY = '2026-11-02';
 const NOW = ljubljanaInstant(MONDAY, '08:00'); // slot 32
 

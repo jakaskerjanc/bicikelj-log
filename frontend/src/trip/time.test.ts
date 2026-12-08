@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultTripTime, formatClock, formatDateOption, ljubljanaDate, ljubljanaInstant, profileSlot, tripWhen, weekdayOf } from './time';
+import { dayCalendar, defaultTripTime, formatClock, formatDateOption, ljubljanaDate, ljubljanaInstant, profileSlot, tripWhen, weekdayOf } from './time';
 
 const iso = (date: string, time: string) => ljubljanaInstant(date, time).toISOString();
 
@@ -40,7 +40,7 @@ describe('ljubljanaInstant', () => {
   it('round-trips through formatClock and profileSlot', () => {
     const t = ljubljanaInstant('2026-11-04', '17:45');
     expect(formatClock(t)).toBe('5:45 PM');
-    expect(profileSlot(t, new Set())).toEqual({ day: 'wed', slot: 71 });
+    expect(profileSlot(t, new Map())).toEqual({ day: 'wed', slot: 71 });
   });
 
   it('returns an Invalid Date for malformed input', () => {
@@ -51,35 +51,42 @@ describe('ljubljanaInstant', () => {
 
 describe('profileSlot', () => {
   it('maps an instant to the Ljubljana weekday and 15-minute slot', () => {
-    expect(profileSlot(new Date('2026-11-04T04:00:00Z'), new Set())).toEqual({ day: 'wed', slot: 20 });
-    expect(profileSlot(new Date('2026-11-04T04:14:59Z'), new Set())).toEqual({ day: 'wed', slot: 20 });
-    expect(profileSlot(new Date('2026-11-04T04:15:00Z'), new Set())).toEqual({ day: 'wed', slot: 21 });
+    expect(profileSlot(new Date('2026-11-04T04:00:00Z'), new Map())).toEqual({ day: 'wed', slot: 20 });
+    expect(profileSlot(new Date('2026-11-04T04:14:59Z'), new Map())).toEqual({ day: 'wed', slot: 20 });
+    expect(profileSlot(new Date('2026-11-04T04:15:00Z'), new Map())).toEqual({ day: 'wed', slot: 21 });
   });
 
   it('uses Sunday for a public holiday', () => {
-    const holidays = new Set(['2026-12-25']);
+    const holidays = new Map([['2026-12-25', 'sun' as const]]);
     expect(profileSlot(new Date('2026-12-25T04:30:00Z'), holidays)).toEqual({ day: 'sun', slot: 22 }); // Fri
   });
 
   it('keeps the real weekday on days that are not holidays', () => {
-    const holidays = new Set(['2026-12-25']);
+    const holidays = new Map([['2026-12-25', 'sun' as const]]);
     expect(profileSlot(new Date('2026-12-24T04:30:00Z'), holidays)).toEqual({ day: 'thu', slot: 22 });
   });
 
   it('takes the holiday from the Ljubljana date, not the UTC date', () => {
-    const holidays = new Set(['2026-12-25']);
+    const holidays = new Map([['2026-12-25', 'sun' as const]]);
     // 23:30 UTC on the 24th is 00:30 on the 25th in Ljubljana.
     expect(profileSlot(new Date('2026-12-24T23:30:00Z'), holidays)).toEqual({ day: 'sun', slot: 2 });
     // 23:30 UTC on the 25th is already the 26th in Ljubljana.
     expect(profileSlot(new Date('2026-12-25T23:30:00Z'), holidays)).toEqual({ day: 'sat', slot: 2 });
   });
 
+  it('reads a special day from the profile the backend names', () => {
+    const calendar = dayCalendar({ holidays: ['2026-12-25'], specialDays: { '2026-12-24': 'sat', '2026-12-25': 'sat' } });
+    expect(profileSlot(new Date('2026-12-24T07:00:00Z'), calendar)).toEqual({ day: 'sat', slot: 32 }); // Thu, Christmas Eve
+    expect(profileSlot(new Date('2026-12-25T07:00:00Z'), calendar)).toEqual({ day: 'sun', slot: 32 }); // a holiday wins
+    expect(profileSlot(new Date('2026-12-23T07:00:00Z'), calendar)).toEqual({ day: 'wed', slot: 32 });
+  });
+
   it('rolls over to the next Ljubljana day just after midnight', () => {
-    expect(profileSlot(new Date('2026-12-24T23:05:00Z'), new Set())).toEqual({ day: 'fri', slot: 0 });
+    expect(profileSlot(new Date('2026-12-24T23:05:00Z'), new Map())).toEqual({ day: 'fri', slot: 0 });
   });
 
   it('reports the last slot of the day', () => {
-    expect(profileSlot(new Date('2026-12-01T22:59:00Z'), new Set())).toEqual({ day: 'tue', slot: 95 });
+    expect(profileSlot(new Date('2026-12-01T22:59:00Z'), new Map())).toEqual({ day: 'tue', slot: 95 });
   });
 });
 

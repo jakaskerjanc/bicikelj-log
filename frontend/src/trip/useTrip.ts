@@ -5,7 +5,7 @@ import { DAYS, type Meta, type Station } from '../data/types';
 import { RouteError, fetchLeg } from './directions';
 import { nowcastChance, nowcastCount, type LiveContext } from './nowcast';
 import { THRESHOLD, selectStations, stationChance, timeline, type Profiles, type SelectQuery } from './plan';
-import { ljubljanaInstant, profileSlot } from './time';
+import { dayCalendar, ljubljanaInstant, profileSlot } from './time';
 import type { LngLat, StationOdds, TripInputs, TripResult } from './types';
 
 export type TripState =
@@ -39,8 +39,8 @@ async function planTrip(
   live: LiveContext | null,
   signal: AbortSignal,
 ): Promise<TripResult> {
-  const holidays = new Set(meta.holidays);
-  const selection = selectStations(q, meta.stations, profiles, holidays, live);
+  const calendar = dayCalendar(meta);
+  const selection = selectStations(q, meta.stations, profiles, calendar, live);
   if (selection.kind === 'no-station') return selection;
 
   if (selection.kind === 'walk') {
@@ -69,16 +69,16 @@ async function planTrip(
 
   // Stations stay as selected, but the odds are read at the moments the real durations put us there.
   const odds = (station: Station, role: 'pickup' | 'dropoff', at: Date): StationOdds => {
-    const chance = stationChance(profiles, holidays, station.id, role, at, live);
+    const chance = stationChance(profiles, calendar, station.id, role, at, live);
     return {
       station,
       chance,
       acceptable: chance !== null && chance >= THRESHOLD[q.risk],
-      liveAdjusted: nowcastChance(live, profiles, holidays, station.id, role, at) !== null,
-      expected: nowcastCount(live, profiles, holidays, station.id, role === 'pickup' ? 'bikes' : 'docks', at),
+      liveAdjusted: nowcastChance(live, profiles, calendar, station.id, role, at) !== null,
+      expected: nowcastCount(live, profiles, calendar, station.id, role === 'pickup' ? 'bikes' : 'docks', at),
     };
   };
-  const isThin = (at: Date) => (profiles[profileSlot(at, holidays).day]?.days_used ?? 0) < LIMITED_DATA_DAYS;
+  const isThin = (at: Date) => (profiles[profileSlot(at, calendar).day]?.days_used ?? 0) < LIMITED_DATA_DAYS;
 
   return {
     kind: 'bike',

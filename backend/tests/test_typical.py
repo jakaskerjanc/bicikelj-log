@@ -514,3 +514,33 @@ def test_fit_nowcast_reads_profile_p_after_calibration():
     halve = Calibration(x=[0.0, 1.0], y=[0.0, 0.5], n=[1, 1])
     table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": halve, "p_full": None})
     assert table["p_empty"][0][1][4] == 0.5  # 0.9 calibrated to 0.45 -> decile 4
+
+
+# ---- special days in the build ------------------------------------------------
+
+def test_special_days_do_not_train_any_profile():
+    build = date(2027, 1, 5)
+    daily = {("1", date(2026, 12, 28), SLOT): sv(1.0),   # Monday in the Christmas week: reduced
+             ("1", date(2027, 1, 4), SLOT): sv(9.0)}     # ordinary Monday
+    p = build_profiles(daily, build)
+    assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(9.0)
+    assert p["sat"].stations["1"]["bikes"][SLOT] is None
+    assert p["mon"].days_used == pytest.approx(weight(date(2027, 1, 4), build))
+
+
+def test_school_break_days_still_train_their_weekday():
+    build = date(2026, 11, 3)
+    daily = {("1", date(2026, 10, 27), SLOT): sv(1.0),   # Tuesday in the autumn break
+             ("1", date(2026, 10, 20), SLOT): sv(9.0)}
+    p = build_profiles(daily, build, Recipe(k=0.0, half_life_days=float("inf")))
+    assert p["tue"].stations["1"]["bikes"][SLOT] == pytest.approx(5.0)
+
+
+def test_meta_publishes_upcoming_special_days():
+    profiles = ProfileSet({dt: Profile(days_used=0.0, stations={})
+                           for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")},
+                          k=dict.fromkeys(FIELDS, 8.0))
+    meta = meta_document(profiles, station_list(INFO), datetime(2026, 12, 8, 1, 30, tzinfo=timezone.utc))
+    assert meta["special_days"]["2026-12-24"] == "sat"
+    assert "2026-12-25" not in meta["special_days"]  # holidays stay in "holidays"
+    assert meta["holidays"][0] == "2026-12-25"

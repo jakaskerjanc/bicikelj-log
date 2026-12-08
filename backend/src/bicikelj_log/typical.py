@@ -11,7 +11,9 @@ from datetime import date, datetime, timedelta, timezone
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from .daytypes import DAY_TYPES, WEEKDAY_TYPES, DayType, day_type, upcoming_holidays
+from .daytypes import (
+    DAY_TYPES, WEEKDAY_TYPES, DayType, day_type, special_day, upcoming_holidays, upcoming_special_days,
+)
 
 TZ = ZoneInfo("Europe/Ljubljana")
 WINDOW_DAYS = 56
@@ -60,11 +62,12 @@ class Recipe:
     k: float | None = None  # None: empirical Bayes per field, K_FALLBACK without enough data
     smooth_probabilities: bool = True  # [1, 2, 1] over neighbouring slots
     calibrate: bool = True  # map p_empty / p_full to observed frequencies (build_calibrated)
+    special_days: bool = True  # leave daytypes.special_day() dates out of training
 
 
 PRODUCTION = Recipe()
 # The recipe published until 2026-12 (spec 2026-09-23), kept for the backtest and the golden test.
-LEGACY = Recipe(half_life_days=21, k=2.0, smooth_probabilities=False, calibrate=False)
+LEGACY = Recipe(half_life_days=21, k=2.0, smooth_probabilities=False, calibrate=False, special_days=False)
 
 
 def local_slot(ts: int) -> tuple[date, int]:
@@ -311,7 +314,8 @@ def build_profiles(
     only: compute just this day type's profile (others stay empty); used to fit the calibration.
     """
     window = {d: (day_type(d), weight(d, build_date, recipe.half_life_days))
-              for d in window_days(build_date, recipe.window_days) if since is None or d >= since}
+              for d in window_days(build_date, recipe.window_days)
+              if (since is None or d >= since) and (not recipe.special_days or special_day(d) is None)}
     wanted = DAY_TYPES if only is None else {only, DayType.SUN} if only == DayType.HOLIDAY else {only}
     by_type: dict[tuple[str, str, int], _WeightedSum] = {}
     by_group: dict[tuple[str, str, int], _WeightedSum] = {}
@@ -398,7 +402,7 @@ def build_calibrated(daily: DailySlots, today: date, recipe: Recipe = PRODUCTION
     past_profiles: dict[date, Profile] = {}
     for day in window_days(today, CAL_DAYS):
         dt = day_type(day)
-        if dt == DayType.HOLIDAY:
+        if dt == DayType.HOLIDAY or (recipe.special_days and special_day(day) is not None):
             continue
         past = past_profiles[day] = build_profiles(daily, day, recipe, since=since, only=dt)[dt]
         got = calibration_pairs(daily, day, past)
@@ -512,6 +516,8 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
         "nowcast": profiles.nowcast,
         "profiles": {dt: {"days_used": round(profiles[dt].days_used, 1)} for dt in DAY_TYPES},
         "holidays": upcoming_holidays(generated_at.astimezone(TZ).date()),
+        # Weekdays to read from another profile (Christmas week, bridge days -> "sat"); see daytypes.
+        "special_days": upcoming_special_days(generated_at.astimezone(TZ).date()),
         "stations": stations,
     }
 

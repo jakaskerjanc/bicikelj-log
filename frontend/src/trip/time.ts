@@ -79,11 +79,24 @@ export function ljubljanaInstant(date: string, time: string): Date {
   return new Date(wall - (valid.length > 0 ? Math.max(...valid) : before));
 }
 
-/** Profile day and 15-minute slot at `t`; a public holiday (Ljubljana date) uses the Sunday profile. */
-export function profileSlot(t: Date, holidays: ReadonlySet<string>): { day: Day; slot: number } {
+/**
+ * Ljubljana dates (`YYYY-MM-DD`) that are read from another day's profile than their weekday: public
+ * holidays use Sunday's, and the backend's special days (Christmas week, bridge days) the profile it names.
+ */
+export type DayCalendar = ReadonlyMap<string, Day>;
+
+/** The calendar from meta.json: holidays → Sunday; special days → their profile (a holiday wins). */
+export function dayCalendar(meta: { holidays: readonly string[]; specialDays: Readonly<Record<string, Day>> }): DayCalendar {
+  const calendar = new Map<string, Day>(Object.entries(meta.specialDays));
+  for (const date of meta.holidays) calendar.set(date, 'sun');
+  return calendar;
+}
+
+/** Profile day and 15-minute slot at `t`; see DayCalendar for dates that use another day's profile. */
+export function profileSlot(t: Date, calendar: DayCalendar): { day: Day; slot: number } {
   const { date, hour, minute } = wallClock(t);
   return {
-    day: holidays.has(date) ? 'sun' : weekdayOf(date),
+    day: calendar.get(date) ?? weekdayOf(date),
     slot: hour * 4 + Math.floor(minute / 15),
   };
 }

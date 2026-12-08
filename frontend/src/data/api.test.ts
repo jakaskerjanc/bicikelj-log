@@ -98,3 +98,17 @@ describe('parseMeta nowcast', () => {
     expect(parseMeta({ ...META, nowcast: { ...nowcast, p_empty: bad } }).nowcast).toBeNull();
   });
 });
+
+describe('parseMeta special days', () => {
+  it('reads special days and drops malformed entries', () => {
+    const meta = parseMeta({
+      ...META,
+      special_days: { '2026-12-24': 'sat', '2026-12-28': 'sat', 'Dec 29': 'sat', '2026-12-30': 'holiday', '2026-12-31': 4 },
+    });
+    expect(meta.specialDays).toEqual({ '2026-12-24': 'sat', '2026-12-28': 'sat' });
+  });
+
+  it('is empty for an older meta.json', () => {
+    expect(parseMeta({ ...META, special_days: undefined }).specialDays).toEqual({});
+  });
+});

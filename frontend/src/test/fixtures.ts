@@ -6,6 +6,7 @@ export const BASE_URL = 'https://data.example/typical/v1/';
 export const META: Meta = {
   generated_at: '2026-10-01T01:30:00Z',
   holidays: [],
+  specialDays: {},
   nowcast: null,
   stations: [
     { id: '1', name: 'PREŠERNOV TRG-PETKOVŠKOVO NABREŽJE', lat: 46.0514, lon: 14.506, capacity: 20 },

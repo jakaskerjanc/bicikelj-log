@@ -1,4 +1,5 @@
 import {
+  DAYS,
   SLOTS_PER_DAY,
   type Day,
   type Meta,
@@ -75,6 +76,15 @@ function parseNowcast(x: unknown): NowcastTable | null {
   return { leadsMin: leads as number[], maxCount: x.max_count, pEmpty: x.p_empty, pFull: x.p_full };
 }
 
+/** Planner-only field, added 2026-12: entries that aren't an ISO date mapped to a day are dropped. */
+function parseSpecialDays(x: unknown): Record<string, Day> {
+  if (!isObject(x)) return {};
+  const days: readonly string[] = DAYS;
+  return Object.fromEntries(
+    Object.entries(x).filter((e): e is [string, Day] => ISO_DATE.test(e[0]) && typeof e[1] === 'string' && days.includes(e[1])),
+  );
+}
+
 export function parseMeta(x: unknown): Meta {
   if (!isObject(x) || typeof x.generated_at !== 'string' || !Array.isArray(x.stations) || !x.stations.every(isStation)) {
     throw new DataError('meta.json: unexpected shape');
@@ -83,6 +93,7 @@ export function parseMeta(x: unknown): Meta {
     generated_at: x.generated_at,
     stations: x.stations.map(({ id, name, lat, lon, capacity }) => ({ id, name, lat, lon, capacity })),
     holidays: parseHolidays(x.holidays),
+    specialDays: parseSpecialDays(x.special_days),
     nowcast: parseNowcast(x.nowcast),
   };
 }
