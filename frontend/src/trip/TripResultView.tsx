@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../controls/Icon';
 import { colorFor } from '../data/colors';
-import { titleCase } from '../data/stations';
+import { formatRange, titleCase } from '../data/stations';
 import type { StationOdds, TripInputs } from './types';
 import { formatClock, formatDateOption, ljubljanaDate, ljubljanaInstant } from './time';
 import type { TripState } from './useTrip';
@@ -29,7 +29,8 @@ function sourceLabel(noun: 'Bike' | 'Free dock', odds: StationOdds): string {
   const unit = noun === 'Bike' ? 'bikes' : 'free docks';
   const expected = odds.expected === null ? '' : ` · ≈${Math.round(odds.expected)} ${unit}`;
   if (odds.liveAdjusted) return `Live forecast${expected}`;
-  return odds.expected === null ? 'Typical' : `Typical chance${expected} (live)`;
+  if (odds.expected !== null) return `Typical chance${expected} (live)`;
+  return odds.usual === null ? 'Typical' : `Typical · usually ${formatRange(odds.usual)} ${unit}`;
 }
 
 function Chance({ noun, odds }: { noun: 'Bike' | 'Free dock'; odds: StationOdds }) {

@@ -17,6 +17,7 @@ export class DataError extends Error {
 }
 
 const FIELDS = ['bikes', 'docks', 'p_empty', 'p_full'] as const;
+const SPREAD_FIELDS = ['bikes_p10', 'bikes_p90', 'docks_p10', 'docks_p90'] as const;
 
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -91,7 +92,11 @@ export function parseMeta(x: unknown): Meta {
   }
   return {
     generated_at: x.generated_at,
-    stations: x.stations.map(({ id, name, lat, lon, capacity }) => ({ id, name, lat, lon, capacity })),
+    stations: x.stations.map((s) => {
+      const { id, name, lat, lon, capacity } = s;
+      const low = (s as unknown as Record<string, unknown>).low_confidence === true;
+      return low ? { id, name, lat, lon, capacity, lowConfidence: true } : { id, name, lat, lon, capacity };
+    }),
     holidays: parseHolidays(x.holidays),
     specialDays: parseSpecialDays(x.special_days),
     nowcast: parseNowcast(x.nowcast),
@@ -101,10 +106,15 @@ export function parseMeta(x: unknown): Meta {
 export function parseProfile(x: unknown, day: Day): Profile {
   const bad = new DataError(`${day}.json: unexpected shape`);
   if (!isObject(x) || x.profile !== day || typeof x.days_used !== 'number' || !isObject(x.stations)) throw bad;
-  for (const s of Object.values(x.stations)) {
+  const stations: Record<string, StationSeries> = {};
+  for (const [id, s] of Object.entries(x.stations)) {
     if (!isObject(s) || !FIELDS.every((f) => isSeries(s[f]))) throw bad;
+    const station = s as unknown as StationSeries;
+    // Optional spread (added 2026-12): a malformed one is dropped rather than failing the day.
+    for (const f of SPREAD_FIELDS) if (f in s && !isSeries(s[f])) delete station[f];
+    stations[id] = station;
   }
-  return { profile: day, days_used: x.days_used, stations: x.stations as Record<string, StationSeries> };
+  return { profile: day, days_used: x.days_used, stations };
 }
 
 function fileUrl(baseUrl: string, file: string): string {

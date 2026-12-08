@@ -31,6 +31,7 @@ const odds = (index: number, chance: number | null, acceptable = true, live: Par
   acceptable,
   liveAdjusted: false,
   expected: null,
+  usual: null,
   ...live,
 });
 
@@ -216,5 +217,13 @@ describe('TripResultView live labels', () => {
     const dropoff = odds(1, 0.4, false, { expected: 6 });
     render(<TripResultView state={ready(bike({ dropoff }))} inputs={INPUTS} now={NOW} />);
     expect(screen.getByText('Typical chance · ≈6 free docks (live)')).toBeInTheDocument();
+  });
+});
+
+describe('TripResultView typical range', () => {
+  it('adds the usual range to a typical chance', () => {
+    const pickup = odds(0, 0.95, true, { usual: [3, 11] });
+    render(<TripResultView state={ready(bike({ pickup }))} inputs={INPUTS} now={NOW} />);
+    expect(screen.getByText('Typical · usually 3–11 bikes')).toBeInTheDocument();
   });
 });

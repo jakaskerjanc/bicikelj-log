@@ -16,6 +16,8 @@ export interface Station {
   lat: number;
   lon: number;
   capacity: number;
+  /** New or long-absent station: little history of its own (meta.json `low_confidence`, added 2026-12). */
+  lowConfidence?: boolean;
 }
 
 /** One nowcast probability table cell per [lead][live count 0..maxCount][profile decile 0..9]; null = too few observations. */
@@ -51,6 +53,11 @@ export interface StationSeries {
   docks: Series;
   p_empty: Series;
   p_full: Series;
+  /** 10th / 90th percentile of the daily values, whole numbers ("usually 3–11 bikes"). Added 2026-12. */
+  bikes_p10?: Series;
+  bikes_p90?: Series;
+  docks_p10?: Series;
+  docks_p90?: Series;
 }
 
 export interface Profile {

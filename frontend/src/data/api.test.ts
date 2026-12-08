@@ -112,3 +112,20 @@ describe('parseMeta special days', () => {
     expect(parseMeta({ ...META, special_days: undefined }).specialDays).toEqual({});
   });
 });
+
+describe('2026-12 additive fields', () => {
+  it('reads low_confidence on stations', () => {
+    const stations = [{ ...META.stations[0], days_used: 1.2, low_confidence: true }, { ...META.stations[1], low_confidence: false }];
+    const meta = parseMeta({ ...META, stations });
+    expect(meta.stations[0].lowConfidence).toBe(true);
+    expect(meta.stations[1].lowConfidence).toBeUndefined();
+  });
+
+  it('keeps valid spread series and drops malformed ones', () => {
+    const full = (v: number | null) => Array(96).fill(v);
+    const st = { bikes: full(1), docks: full(1), p_empty: full(0), p_full: full(0), bikes_p10: full(0), bikes_p90: full(3), docks_p10: [1, 2] };
+    const p = parseProfile({ profile: 'mon', days_used: 2, stations: { '1': st } }, 'mon');
+    expect(p.stations['1'].bikes_p90?.[0]).toBe(3);
+    expect(p.stations['1'].docks_p10).toBeUndefined();
+  });
+});

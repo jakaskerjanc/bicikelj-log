@@ -156,3 +156,35 @@ describe('BottomSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('StationDetail spread and confidence', () => {
+  it('shows the usual range when the profile has one', () => {
+    const profile = makeProfile('mon', {
+      stations: { '1': stationSeries({ bikes_p10: series(3), bikes_p90: series(11), docks_p10: series(8), docks_p90: series(16) }) },
+    });
+    const { rerender } = render(
+      <StationDetail station={station} profile={profile} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} />,
+    );
+    expect(screen.getByText('Usually 3–11 bikes')).toBeInTheDocument();
+    rerender(<StationDetail station={station} profile={profile} slot={36} mode="docks" compact={false} onSlot={vi.fn()} />);
+    expect(screen.getByText('Usually 8–16 free docks')).toBeInTheDocument();
+  });
+
+  it('says "usually N" when the range is a single number', () => {
+    const profile = makeProfile('mon', { stations: { '1': stationSeries({ bikes_p10: series(0), bikes_p90: series(0) }) } });
+    render(<StationDetail station={station} profile={profile} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} />);
+    expect(screen.getByText('Usually 0 bikes')).toBeInTheDocument();
+  });
+
+  it('shows no range for an older profile without one', () => {
+    render(<StationDetail station={station} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} />);
+    expect(screen.queryByText(/Usually/)).not.toBeInTheDocument();
+  });
+
+  it('flags a new or reinstated station as having limited data', () => {
+    render(
+      <StationDetail station={{ ...station, lowConfidence: true }} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} />,
+    );
+    expect(screen.getByText('Limited data for this station')).toBeInTheDocument();
+  });
+});

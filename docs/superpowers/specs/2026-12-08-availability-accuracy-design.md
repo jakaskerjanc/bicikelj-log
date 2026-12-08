@@ -121,3 +121,28 @@ and bridge days (a Monday before a Tuesday holiday or a Friday after a Thursday 
   weekdays (the behaviour before this change); new frontends with an old `meta.json` see no
   special days.
 - The map's day chips stay Mon–Sun: they pick a day of the week, not a date.
+
+## 5. Uncertainty, confidence and the backtest (review §3.6, §3.8, §4.5, R6–R8)
+
+### 5a. Spread and per-station confidence
+
+- **Spread.** Each profile station gets `bikes_p10`, `bikes_p90`, `docks_p10`, `docks_p90` (whole
+  numbers, 96 slots, `null` = unknown): the recency-weighted 10th and 90th percentile of the
+  station-slot's daily values over its weekday or weekend group (the shrinkage prior's days, ~40 or
+  ~16 in the window), shifted by (profile value − group mean) so the band sits around the published
+  value, floored at 0. Fewer than 5 days with data: `null`. The day-to-day SD is ~5 bikes (review
+  §4.5), so the band is wide on purpose: it is honest. The UI shows "Usually 3–11 bikes" in the
+  station panel and "Typical · usually 3–11 bikes" on a trip's pickup and drop-off when no live
+  forecast applies.
+- **Per-station confidence.** Each `meta.json` station gets `days_used` (Σ recency weights of the
+  window days on which that station had usable data, all day types) and `low_confidence`
+  (`days_used` below half the system's). A new or long-absent station (station 38 was out for 62
+  days, review §2.4) is therefore flagged until it has about two weeks of data; with the large
+  empirical-Bayes K its profile starts from its own pooled weekday/weekend values. The station
+  panel says "Limited data for this station" and the trip result shows "Limited data".
+- **Sizes (gzipped, 2026-12-08 data):** day files 25 KB → 34 KB each (the spread adds four integer
+  arrays per station); `meta.json` 2.3 KB → 3.9 KB (calibration, nowcast table, special days,
+  station fields).
+- **Compatibility:** all fields are additive. The current frontend ignores them; the new frontend
+  treats each as optional (old JSON: no range line, no confidence flag) and drops a malformed
+  spread series instead of failing the day.

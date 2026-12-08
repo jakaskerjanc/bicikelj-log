@@ -35,7 +35,12 @@ NOWCAST_MIN_CELL = 30  # fewer observations and the cell is published as null
 SLOT_MINUTES = 15
 SLOTS_PER_DAY = 24 * 60 // SLOT_MINUTES
 FIELDS = ("bikes", "docks", "p_empty", "p_full")
-_DECIMALS = {"bikes": 1, "docks": 1, "p_empty": 2, "p_full": 2}
+# Typical spread (review §3.6): 10th and 90th percentile of the daily values, whole bikes / docks.
+SPREAD_FIELDS = ("bikes_p10", "bikes_p90", "docks_p10", "docks_p90")
+SPREAD_MIN_DAYS = 5  # fewer days with data in the station's group and the spread is null
+# A station whose own Σ w is below this share of the system's is flagged low-confidence (review §3.8).
+LOW_CONFIDENCE_SHARE = 0.5
+_DECIMALS = {"bikes": 1, "docks": 1, "p_empty": 2, "p_full": 2} | dict.fromkeys(SPREAD_FIELDS, 0)
 
 
 class SlotKey(NamedTuple):
@@ -279,6 +284,8 @@ class ProfileSet(dict[str, Profile]):
         self.calibration: dict[str, Calibration | None] = {"p_empty": None, "p_full": None}
         self.calibration_days: list[date] = []  # days whose outcomes the calibration was fitted on
         self.nowcast: dict | None = None  # see fit_nowcast
+        self.station_days_used: dict[str, float] = {}  # Σ w over the window days the station had data
+        self.days_used = 0.0  # the same for the system: Σ w over the days any station had data
 
 
 class _WeightedSum:
@@ -320,7 +327,9 @@ def build_profiles(
     by_type: dict[tuple[str, str, int], _WeightedSum] = {}
     by_group: dict[tuple[str, str, int], _WeightedSum] = {}
     weekday_samples: dict[tuple[str, int, str], list[SlotValues]] = {}
+    group_samples: dict[tuple[str, str, int], list[tuple[float, float, float]]] = {}  # (w, bikes, docks)
     days_seen: set[date] = set()  # days with data; see days_used below
+    station_days: dict[str, set[date]] = {}
     stations: set[str] = set()
     for (sid, day, slot), v in daily.items():
         info = window.get(day)
@@ -331,7 +340,10 @@ def build_profiles(
         by_group.setdefault((sid, _prior_group(dt), slot), _WeightedSum()).add(w, v)
         if recipe.k is None and dt in WEEKDAY_TYPES:
             weekday_samples.setdefault((sid, slot, dt), []).append(v)
+        if only is None:
+            group_samples.setdefault((sid, _prior_group(dt), slot), []).append((w, v.bikes, v.docks))
         days_seen.add(day)
+        station_days.setdefault(sid, set()).add(day)
         stations.add(sid)
     if recipe.k is not None:
         k = dict.fromkeys(FIELDS, recipe.k)
@@ -347,6 +359,9 @@ def build_profiles(
         days_used[dt] += w
 
     profiles = ProfileSet({dt: Profile(days_used=days_used[dt], stations={}) for dt in DAY_TYPES}, k=k)
+    profiles.days_used = sum(days_used.values())
+    profiles.station_days_used = {sid: sum(window[d][1] for d in ds) for sid, ds in station_days.items()}
+    quantiles: dict[tuple[str, str, int], tuple[float, float, float, float] | None] = {}
     empty = _WeightedSum()
     for sid in stations:
         for dt in DAY_TYPES:  # "holiday" is last, so its prior ("sun") is already final
@@ -363,6 +378,8 @@ def build_profiles(
                     else:
                         prior = getattr(group_mean, f, None)
                     out[f][slot] = shrink(own_sum.total_weight, getattr(own_mean, f, None), prior, k[f])
+            if only is None:
+                _add_spread(out, sid, _prior_group(dt), group_samples, by_group, quantiles)
             profiles[dt].stations[sid] = out
     if recipe.smooth_probabilities:  # after shrinking: the holiday prior is Sunday's unsmoothed values
         for profile in profiles.values():
@@ -370,6 +387,47 @@ def build_profiles(
                 out["p_empty"] = smooth_121(out["p_empty"])
                 out["p_full"] = smooth_121(out["p_full"])
     return profiles
+
+
+def weighted_quantile(samples: list[tuple[float, float]], q: float) -> float:
+    """Smallest value whose cumulative weight reaches q of the total; samples are (weight, value)."""
+    ordered = sorted(samples, key=lambda wv: wv[1])
+    target = q * sum(w for w, _ in ordered)
+    acc = 0.0
+    for w, v in ordered:
+        acc += w
+        if acc >= target - 1e-12:
+            return v
+    return ordered[-1][1]
+
+
+def _add_spread(out, sid, group, group_samples, by_group, quantiles) -> None:
+    """p10/p90 of the group's daily values, shifted so they sit around this profile's own estimate."""
+    for f in SPREAD_FIELDS:
+        out[f] = [None] * SLOTS_PER_DAY
+    for slot in range(SLOTS_PER_DAY):
+        key = (sid, group, slot)
+        if key not in quantiles:
+            samples = group_samples.get(key, [])
+            if len(samples) < SPREAD_MIN_DAYS:
+                quantiles[key] = None
+            else:
+                bikes = [(w, b) for w, b, _ in samples]
+                docks = [(w, d) for w, _, d in samples]
+                quantiles[key] = (weighted_quantile(bikes, 0.1), weighted_quantile(bikes, 0.9),
+                                  weighted_quantile(docks, 0.1), weighted_quantile(docks, 0.9))
+        qs = quantiles[key]
+        mean = by_group[key].mean() if qs is not None else None
+        if qs is None or mean is None:
+            continue
+        for i, field in enumerate(("bikes", "docks")):
+            x = out[field][slot]
+            if x is None:
+                continue
+            shift = x - mean[i]
+            lo = max(0.0, qs[2 * i] + shift)
+            out[f"{field}_p10"][slot] = lo
+            out[f"{field}_p90"][slot] = max(lo, qs[2 * i + 1] + shift)
 
 
 def calibration_pairs(daily: DailySlots, day: date, profile: Profile) -> dict[str, list[tuple[float, float]]]:
@@ -488,17 +546,19 @@ def _calibration_meta(profiles: ProfileSet) -> dict:
     }
 
 
-def _round(field: str, values: list[float | None]) -> list[float | None]:
+def _round(field: str, values: list[float | None]) -> list[float | int | None]:
     d = _DECIMALS[field]
+    if d == 0:
+        return [None if v is None else round(v) for v in values]  # ints: "3", not "3.0"
     return [None if v is None else round(v, d) for v in values]
 
 
 def profile_document(name: str, profile: Profile, station_ids: Iterable[str]) -> dict:
-    nulls = {f: [None] * SLOTS_PER_DAY for f in FIELDS}
+    nulls = [None] * SLOTS_PER_DAY
     stations = {}
     for sid in station_ids:
-        values = profile.stations.get(sid, nulls)
-        stations[sid] = {f: _round(f, values[f]) for f in FIELDS}
+        values = profile.stations.get(sid, {})
+        stations[sid] = {f: _round(f, values.get(f, nulls)) for f in FIELDS + SPREAD_FIELDS}
     return {"profile": name, "days_used": round(profile.days_used, 1), "stations": stations}
 
 
@@ -518,8 +578,15 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
         "holidays": upcoming_holidays(generated_at.astimezone(TZ).date()),
         # Weekdays to read from another profile (Christmas week, bridge days -> "sat"); see daytypes.
         "special_days": upcoming_special_days(generated_at.astimezone(TZ).date()),
-        "stations": stations,
+        "stations": [_station_meta(s, profiles) for s in stations],
     }
+
+
+def _station_meta(station: dict, profiles: ProfileSet) -> dict:
+    """The snapshot's station, plus its own days_used and a low-confidence flag (new or long-absent)."""
+    used = profiles.station_days_used.get(station["id"], 0.0)
+    low = profiles.days_used <= 0 or used < LOW_CONFIDENCE_SHARE * profiles.days_used
+    return {**station, "days_used": round(used, 1), "low_confidence": low}
 
 
 def has_any_value(docs: Iterable[dict]) -> bool:

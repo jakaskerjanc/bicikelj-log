@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITED_DATA_DAYS } from '../controls/TypicalPanel';
 import type { LiveStatus } from '../data/live';
+import { usualRange } from '../data/stations';
 import { DAYS, type Meta, type Station } from '../data/types';
 import { RouteError, fetchLeg } from './directions';
 import { nowcastChance, nowcastCount, type LiveContext } from './nowcast';
@@ -76,7 +77,12 @@ async function planTrip(
       acceptable: chance !== null && chance >= THRESHOLD[q.risk],
       liveAdjusted: nowcastChance(live, profiles, calendar, station.id, role, at) !== null,
       expected: nowcastCount(live, profiles, calendar, station.id, role === 'pickup' ? 'bikes' : 'docks', at),
+      usual: usual(station, role, at),
     };
+  };
+  const usual = (station: Station, role: 'pickup' | 'dropoff', at: Date) => {
+    const { day, slot } = profileSlot(at, calendar);
+    return usualRange(profiles[day] ?? null, station.id, role === 'pickup' ? 'bikes' : 'docks', slot);
   };
   const isThin = (at: Date) => (profiles[profileSlot(at, calendar).day]?.days_used ?? 0) < LIMITED_DATA_DAYS;
 
@@ -87,7 +93,7 @@ async function planTrip(
     legs,
     pickup: odds(pickup, 'pickup', atPickup),
     dropoff: odds(dropoff, 'dropoff', atDropoff),
-    limitedData: isThin(atPickup) || isThin(atDropoff),
+    limitedData: isThin(atPickup) || isThin(atDropoff) || Boolean(pickup.lowConfidence || dropoff.lowConfidence),
   };
 }
 

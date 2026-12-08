@@ -373,6 +373,25 @@ describe('useTrip', () => {
       expect(bikeOf(result.current).limitedData).toBe(true);
     });
 
+    it('is flagged when the pickup or drop-off station is new or reinstated (low confidence)', async () => {
+      mockFetch(routes());
+      const lowMeta = { ...META, stations: [META.stations[0], { ...META.stations[1], lowConfidence: true }] };
+      const { result } = render(props({ meta: lowMeta }));
+      await ready(result);
+      expect(bikeOf(result.current).limitedData).toBe(true);
+    });
+
+    it('carries the typical range of the stations at the moments you get there', async () => {
+      mockFetch(routes());
+      const spread = stationSeries({ bikes_p10: series(2), bikes_p90: series(9), docks_p10: series(10), docks_p90: series(18) });
+      const withSpread = profiles({ mon: makeProfile('mon', { stations: { '1': spread, '2': spread } }) });
+      const { result } = render(props({ profiles: withSpread }));
+      await ready(result);
+      const trip = bikeOf(result.current);
+      expect(trip.pickup.usual).toEqual([2, 9]);
+      expect(trip.dropoff.usual).toEqual([10, 18]);
+    });
+
     it('reads the profile meta.json names for a special day (Christmas Eve -> Saturday)', async () => {
       mockFetch(routes());
       const special = { ...META, specialDays: { '2026-12-24': 'sat' as const } };

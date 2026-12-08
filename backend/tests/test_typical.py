@@ -544,3 +544,71 @@ def test_meta_publishes_upcoming_special_days():
     assert meta["special_days"]["2026-12-24"] == "sat"
     assert "2026-12-25" not in meta["special_days"]  # holidays stay in "holidays"
     assert meta["holidays"][0] == "2026-12-25"
+
+
+# ---- spread and per-station confidence (review §3.6, §3.8) ------------------
+
+from bicikelj_log.typical import SPREAD_FIELDS, SPREAD_MIN_DAYS, weighted_quantile  # noqa: E402
+
+
+def test_weighted_quantile():
+    assert weighted_quantile([(1.0, 5.0), (1.0, 1.0), (1.0, 3.0), (1.0, 9.0)], 0.1) == 1.0
+    assert weighted_quantile([(1.0, 5.0), (1.0, 1.0), (1.0, 3.0), (1.0, 9.0)], 0.9) == 9.0
+    assert weighted_quantile([(1.0, 1.0), (3.0, 7.0)], 0.5) == 7.0  # heavy weight wins
+
+
+def test_spread_is_p10_p90_of_the_group_days_around_the_profile():
+    build = date(2026, 9, 22)
+    daily = {}
+    for i, d in enumerate(range(1, 22)):  # Sep 1-21, weekdays only
+        day = date(2026, 9, d)
+        if day.weekday() < 5:
+            daily[("1", day, SLOT)] = sv(float(i % 10))  # values spread over 0..9
+    p = build_profiles(daily, build, Recipe(half_life_days=float("inf")))
+    st = p["wed"].stations["1"]
+    assert set(SPREAD_FIELDS) <= set(st)
+    lo, hi, mid = st["bikes_p10"][SLOT], st["bikes_p90"][SLOT], st["bikes"][SLOT]
+    assert 0 <= lo < mid < hi <= 9.5
+    assert st["bikes_p10"][SLOT + 1] is None  # no data in that slot
+
+
+def test_spread_needs_enough_days():
+    daily = {("1", date(2026, 9, d), SLOT): sv(float(d)) for d in range(14, 14 + SPREAD_MIN_DAYS - 1)
+             if date(2026, 9, d).weekday() < 5}
+    st = build_profiles(daily, BUILD)["mon"].stations["1"]
+    assert st["bikes_p10"][SLOT] is None and st["bikes_p90"][SLOT] is None
+
+
+def test_profile_document_rounds_spread_to_whole_numbers():
+    vals = [None] * SLOTS_PER_DAY
+    vals[SLOT] = 3.4
+    prof = Profile(days_used=1.0, stations={"1": {
+        "bikes": vals, "docks": vals, "p_empty": vals, "p_full": vals,
+        "bikes_p10": vals, "bikes_p90": vals, "docks_p10": vals, "docks_p90": vals}})
+    doc = profile_document("mon", prof, ["1", "2"])
+    assert doc["stations"]["1"]["bikes_p10"][SLOT] == 3
+    assert json.dumps(doc["stations"]["1"]["bikes_p90"][SLOT]) == "3"
+    assert set(doc["stations"]["2"]) == set(FIELDS) | set(SPREAD_FIELDS)
+
+
+def test_station_days_used_flags_new_and_reinstated_stations():
+    build = date(2026, 12, 1)
+    daily = {}
+    for back in range(1, 57):
+        day = build - timedelta(days=back)
+        daily[("old", day, SLOT)] = sv(5.0)
+        if back <= 3:  # back from a long outage three days ago
+            daily[("new", day, SLOT)] = sv(5.0)
+    p = build_profiles(daily, build)
+    assert p.station_days_used["old"] == pytest.approx(sum(p[dt].days_used for dt in p))
+    assert p.station_days_used["new"] == pytest.approx(sum(weight(build - timedelta(days=b), build) for b in (1, 2, 3)))
+    meta = meta_document(p, [{"id": "old", "name": "A", "lat": 0, "lon": 0, "capacity": 10},
+                             {"id": "new", "name": "B", "lat": 0, "lon": 0, "capacity": 10},
+                             {"id": "none", "name": "C", "lat": 0, "lon": 0, "capacity": 10}],
+                         datetime(2026, 12, 1, 1, 30, tzinfo=timezone.utc))
+    by_id = {s["id"]: s for s in meta["stations"]}
+    assert by_id["old"]["low_confidence"] is False
+    assert by_id["new"]["low_confidence"] is True
+    assert by_id["none"] == {"id": "none", "name": "C", "lat": 0, "lon": 0, "capacity": 10,
+                             "days_used": 0.0, "low_confidence": True}
+    assert by_id["new"]["days_used"] == round(p.station_days_used["new"], 1)
