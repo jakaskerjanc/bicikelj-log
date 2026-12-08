@@ -57,7 +57,7 @@ export function InfoButton() {
             </p>
             <p>
               Plan a trip to get stations near your start and destination that are likely to have a bike and a free
-              dock.
+              dock. Within the next 8 hours the chances also use the live counts (marked <b>Live forecast</b>).
             </p>
             <div className="info-footer">
               <p className="muted">Data: BicikeLJ public GBFS feed.</p>

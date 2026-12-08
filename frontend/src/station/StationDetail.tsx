@@ -1,5 +1,5 @@
 import { liveCount, type LiveStation } from '../data/live';
-import { counts, formatPercent, probabilities, titleCase } from '../data/stations';
+import { counts, formatPercent, formatRange, probabilities, titleCase, usualRange } from '../data/stations';
 import type { Mode, Profile, Station } from '../data/types';
 import { DayChart } from './DayChart';
 
@@ -31,6 +31,7 @@ export function StationDetail({ station, profile, slot, mode, compact, onSlot, l
   const count = typical[slot];
   const p = probs[slot];
   const bikes = mode === 'bikes';
+  const usual = usualRange(profile, station.id, mode, slot);
   return (
     <div className="station-detail">
       <h2>{titleCase(station.name)}</h2>
@@ -43,6 +44,10 @@ export function StationDetail({ station, profile, slot, mode, compact, onSlot, l
           <strong>{formatPercent(p)}</strong> chance {bikes ? 'empty' : 'full'}
         </p>
       )}
+      {usual && count !== null && (
+        <p className="muted">{`Usually ${formatRange(usual)} ${bikes ? 'bikes' : 'free docks'}`}</p>
+      )}
+      {station.lowConfidence && <p className="muted">Limited data for this station</p>}
       <p className="muted">Capacity {station.capacity}</p>
       <DayChart
         counts={typical}

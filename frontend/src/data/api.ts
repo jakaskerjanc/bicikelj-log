@@ -1,4 +1,15 @@
-import { SLOTS_PER_DAY, type Day, type Meta, type Profile, type Series, type Station, type StationSeries } from './types';
+import {
+  DAYS,
+  SLOTS_PER_DAY,
+  type Day,
+  type Meta,
+  type NowcastGrid,
+  type NowcastTable,
+  type Profile,
+  type Series,
+  type Station,
+  type StationSeries,
+} from './types';
 
 /** Any failure to fetch or understand a published document. */
 export class DataError extends Error {
@@ -6,6 +17,7 @@ export class DataError extends Error {
 }
 
 const FIELDS = ['bikes', 'docks', 'p_empty', 'p_full'] as const;
+const SPREAD_FIELDS = ['bikes_p10', 'bikes_p90', 'docks_p10', 'docks_p90'] as const;
 
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -37,24 +49,72 @@ function parseHolidays(x: unknown): string[] {
   return Array.isArray(x) ? x.filter((d): d is string => typeof d === 'string' && ISO_DATE.test(d)) : [];
 }
 
+const isProbability = (v: unknown) => v === null || (typeof v === 'number' && v >= 0 && v <= 1);
+
+function isGrid(x: unknown, leads: number, counts: number): x is NowcastGrid {
+  return (
+    Array.isArray(x) &&
+    x.length === leads &&
+    x.every(
+      (lead) =>
+        Array.isArray(lead) &&
+        lead.length === counts &&
+        lead.every((row) => Array.isArray(row) && row.length === 10 && row.every(isProbability)),
+    )
+  );
+}
+
+/** Planner-only field, added 2026-12: anything missing or malformed means "no nowcast", never a failed map. */
+function parseNowcast(x: unknown): NowcastTable | null {
+  if (!isObject(x) || !Array.isArray(x.leads_min) || typeof x.max_count !== 'number') return null;
+  const leads = x.leads_min;
+  if (leads.length === 0 || !leads.every((m, i) => typeof m === 'number' && m > 0 && (i === 0 || m > leads[i - 1]))) {
+    return null;
+  }
+  const counts = x.max_count + 1;
+  if (!Number.isInteger(x.max_count) || x.max_count < 0) return null;
+  if (!isGrid(x.p_empty, leads.length, counts) || !isGrid(x.p_full, leads.length, counts)) return null;
+  return { leadsMin: leads as number[], maxCount: x.max_count, pEmpty: x.p_empty, pFull: x.p_full };
+}
+
+/** Planner-only field, added 2026-12: entries that aren't an ISO date mapped to a day are dropped. */
+function parseSpecialDays(x: unknown): Record<string, Day> {
+  if (!isObject(x)) return {};
+  const days: readonly string[] = DAYS;
+  return Object.fromEntries(
+    Object.entries(x).filter((e): e is [string, Day] => ISO_DATE.test(e[0]) && typeof e[1] === 'string' && days.includes(e[1])),
+  );
+}
+
 export function parseMeta(x: unknown): Meta {
   if (!isObject(x) || typeof x.generated_at !== 'string' || !Array.isArray(x.stations) || !x.stations.every(isStation)) {
     throw new DataError('meta.json: unexpected shape');
   }
   return {
     generated_at: x.generated_at,
-    stations: x.stations.map(({ id, name, lat, lon, capacity }) => ({ id, name, lat, lon, capacity })),
+    stations: x.stations.map((s) => {
+      const { id, name, lat, lon, capacity } = s;
+      const low = (s as unknown as Record<string, unknown>).low_confidence === true;
+      return low ? { id, name, lat, lon, capacity, lowConfidence: true } : { id, name, lat, lon, capacity };
+    }),
     holidays: parseHolidays(x.holidays),
+    specialDays: parseSpecialDays(x.special_days),
+    nowcast: parseNowcast(x.nowcast),
   };
 }
 
 export function parseProfile(x: unknown, day: Day): Profile {
   const bad = new DataError(`${day}.json: unexpected shape`);
   if (!isObject(x) || x.profile !== day || typeof x.days_used !== 'number' || !isObject(x.stations)) throw bad;
-  for (const s of Object.values(x.stations)) {
+  const stations: Record<string, StationSeries> = {};
+  for (const [id, s] of Object.entries(x.stations)) {
     if (!isObject(s) || !FIELDS.every((f) => isSeries(s[f]))) throw bad;
+    const station = s as unknown as StationSeries;
+    // Optional spread (added 2026-12): a malformed one is dropped rather than failing the day.
+    for (const f of SPREAD_FIELDS) if (f in s && !isSeries(s[f])) delete station[f];
+    stations[id] = station;
   }
-  return { profile: day, days_used: x.days_used, stations: x.stations as Record<string, StationSeries> };
+  return { profile: day, days_used: x.days_used, stations };
 }
 
 function fileUrl(baseUrl: string, file: string): string {

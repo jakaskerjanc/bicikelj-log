@@ -14,6 +14,19 @@ export function counts(profile: Profile | null, id: string, mode: Mode): Series 
   return profile?.stations[id]?.[mode === 'bikes' ? 'bikes' : 'docks'] ?? NO_DATA;
 }
 
+/** The usual range (10th–90th percentile) of bikes or free docks at `slot`; null when the profile has none. */
+export function usualRange(profile: Profile | null, id: string, mode: Mode, slot: number): [number, number] | null {
+  const s = profile?.stations[id];
+  const lo = s?.[mode === 'bikes' ? 'bikes_p10' : 'docks_p10']?.[slot];
+  const hi = s?.[mode === 'bikes' ? 'bikes_p90' : 'docks_p90']?.[slot];
+  return lo === null || lo === undefined || hi === null || hi === undefined ? null : [lo, hi];
+}
+
+/** `3–11` or, for a single number, `3`. */
+export function formatRange([lo, hi]: [number, number]): string {
+  return lo === hi ? `${lo}` : `${lo}–${hi}`;
+}
+
 /**
  * Per-station value the map colours by: the typical chance at `slot`, or with `live` set the live count on the
  * same scale. Stations missing from the profile (or the live feed) are null (grey).

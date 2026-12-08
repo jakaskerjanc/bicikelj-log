@@ -170,8 +170,8 @@ function bikeTrip(pickupChance: number | null, dropoffChance: number | null): Tr
     depart: new Date('2026-11-02T10:00:00Z'),
     arrive: new Date('2026-11-02T10:20:00Z'),
     legs: [WALK_1, RIDE, WALK_2],
-    pickup: { station: META.stations[1], chance: pickupChance, acceptable: true },
-    dropoff: { station: META.stations[0], chance: dropoffChance, acceptable: true },
+    pickup: { station: META.stations[1], chance: pickupChance, acceptable: true, liveAdjusted: false, expected: null, usual: null },
+    dropoff: { station: META.stations[0], chance: dropoffChance, acceptable: true, liveAdjusted: false, expected: null, usual: null },
     limitedData: false,
   };
 }

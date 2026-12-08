@@ -100,14 +100,16 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
     [desktop, topCardHeight],
   );
 
-  const trip = useTrip(mapboxToken, tripInputs, meta, profiles);
-  const planning = trip.status !== 'idle';
-
-  // Live mode colours the map by the stations' current counts. A trip is planned on typical data, so live
-  // mode steps aside (and stops polling) while one is shown and comes back when it is closed.
+  // Live mode colours the map by the stations' current counts. While a trip is shown the map follows the trip
+  // instead, so live mode steps aside and comes back when it is closed; the feed is still read (and refreshed)
+  // for the trip, whose chances near the current time are live-adjusted (see trip/nowcast.ts).
   const [liveOn, setLiveOn] = useState(false);
-  const showLive = liveOn && !planning;
-  const liveData = useLive(liveUrl, showLive);
+  const tripWanted = tripChoice.from !== null && tripChoice.to !== null;
+  const showLive = liveOn && !tripWanted;
+  const liveData = useLive(liveUrl, showLive || tripWanted);
+
+  const trip = useTrip(mapboxToken, tripInputs, meta, profiles, tripWanted ? liveData.live : null);
+  const planning = trip.status !== 'idle';
   const mapLive = showLive ? (liveData.live ?? NO_LIVE) : null;
   // The station chart follows the clock in live mode, so its marker shows where today's typical day is now.
   useEffect(() => {

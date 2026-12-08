@@ -13,10 +13,10 @@ import {
   type Profiles,
   type SelectQuery,
 } from './plan';
-import { ljubljanaInstant, profileSlot } from './time';
+import { ljubljanaInstant, profileSlot, type DayCalendar } from './time';
 import type { LngLat } from './types';
 
-const NO_HOLIDAYS: ReadonlySet<string> = new Set();
+const NO_HOLIDAYS: DayCalendar = new Map();
 
 // Everything sits on one east-west line, so a point is just "metres east of the origin".
 const LAT = 46.05;
@@ -188,7 +188,7 @@ describe('selectStations', () => {
     };
     const christmas = leaveAt('10:00', from, to, 'safe', '2026-12-25'); // a Friday
 
-    const holiday = expectBike(selectStations(christmas, stations, profiles, new Set(['2026-12-25'])));
+    const holiday = expectBike(selectStations(christmas, stations, profiles, new Map([['2026-12-25', 'sun']])));
     expect(holiday.pickup.id).toBe('near');
 
     const ordinaryFriday = expectBike(selectStations(christmas, stations, profiles, NO_HOLIDAYS));

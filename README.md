@@ -60,6 +60,36 @@ python -m bicikelj_log.build_typical
 
 It exits 1 and publishes nothing until at least one full local day of data exists.
 
+What the build does (half-life, empirical-Bayes shrinkage, calibrated probabilities,
+special days, typical range, nowcast table): `docs/superpowers/specs/2026-12-08-availability-accuracy-design.md`.
+The job's log line also counts `dead_polls` (0 bikes and 0 docks while renting, dropped).
+
+## Backtest
+
+`python -m bicikelj_log.backtest` replays the nightly build leave-future-out: for each test
+day it builds the profiles the 01:30 job would have published that morning (using the
+production `build_profiles` / `build_calibrated`, from earlier days only) and scores them
+against the day's real per-slot values (bikes/docks MAE, `p_empty` / `p_full` Brier), next
+to the pre-2026-12 recipe (`legacy`) and simple baselines. It also prints how often each map
+colour band of the published `p_empty` / `p_full` was actually empty / full.
+
+It reads raw status files from a local directory. Download them read-only (key auth via
+your `az login`; the key is never printed), into a scratch directory outside the repo:
+
+```bash
+az storage blob download-batch --account-name <rawStorageAccount> -s bicikelj \
+  --pattern 'status/*' --auth-mode key -d /tmp/bicikelj-raw
+cd backend
+python -I -m bicikelj_log.backtest --data /tmp/bicikelj-raw                # last 21 full days
+python -I -m bicikelj_log.backtest --data /tmp/bicikelj-raw --end-offset 21 --csv per_day.csv
+```
+
+The last local day in the data is treated as partial (today), and public holidays are not
+scored. It needs at least 21 days of history before the first test day. Each test day
+rebuilds ~25 profile sets, so 21 days take about 9 minutes on 8 cores (`--jobs`, default
+up to 8). Treat downloaded data as untrusted (`python -I`). Differences under ~1 % are within
+noise; see the review (`docs/research/2026-12-08-data-and-methodology-review.md` §4.7).
+
 ## Frontend (typical availability map)
 
 `frontend/` is a static site that reads the published `typical/v1/*.json` and shows each
@@ -70,7 +100,9 @@ slot. Live at `https://bicikelj.jakas.si/`. Design:
 The **Live** button in the availability panel switches the map to the stations' current
 bikes / free docks, read straight from the operator's GBFS `station_status.json` (CORS-open)
 and refreshed every 30 s while the tab is visible. Override the feed with
-`VITE_LIVE_STATUS_URL` if needed.
+`VITE_LIVE_STATUS_URL` if needed. The trip planner reads the same feed: for pickups and
+drop-offs within 8 hours it shows a live-adjusted forecast (labelled "Live forecast")
+instead of the typical value; see `docs/superpowers/specs/2026-12-08-availability-accuracy-design.md` §3.
 
 ```bash
 cd frontend

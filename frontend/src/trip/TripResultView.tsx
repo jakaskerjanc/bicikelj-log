@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../controls/Icon';
 import { colorFor } from '../data/colors';
-import { titleCase } from '../data/stations';
+import { formatRange, titleCase } from '../data/stations';
 import type { StationOdds, TripInputs } from './types';
 import { formatClock, formatDateOption, ljubljanaDate, ljubljanaInstant } from './time';
 import type { TripState } from './useTrip';
@@ -24,7 +24,25 @@ function chanceLabel(noun: 'Bike' | 'Free dock', chance: number | null): string 
   return `${noun} ${word} · ${Math.min(9, Math.max(1, Math.floor(chance * 10 + 1e-9)))} in 10`;
 }
 
+/** Whether a figure is a live-adjusted forecast or the typical value, and the live forecast count if any. */
+function sourceLabel(noun: 'Bike' | 'Free dock', odds: StationOdds): string {
+  const unit = noun === 'Bike' ? 'bikes' : 'free docks';
+  const expected = odds.expected === null ? '' : ` · ≈${Math.round(odds.expected)} ${unit}`;
+  if (odds.liveAdjusted) return `Live forecast${expected}`;
+  if (odds.expected !== null) return `Typical chance${expected} (live)`;
+  return odds.usual === null ? 'Typical' : `Typical · usually ${formatRange(odds.usual)} ${unit}`;
+}
+
 function Chance({ noun, odds }: { noun: 'Bike' | 'Free dock'; odds: StationOdds }) {
+  return (
+    <>
+      <ChanceBadge noun={noun} odds={odds} />
+      {odds.chance !== null && <span className="trip-source muted">{sourceLabel(noun, odds)}</span>}
+    </>
+  );
+}
+
+function ChanceBadge({ noun, odds }: { noun: 'Bike' | 'Free dock'; odds: StationOdds }) {
   return (
     <span className={odds.acceptable ? 'trip-chance' : 'trip-chance warn'}>
       {/* Not by colour alone: a station below the chosen risk level is also marked with an icon. */}

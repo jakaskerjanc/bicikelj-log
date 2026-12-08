@@ -13,7 +13,7 @@ from .log import log
 from .models import station_list
 from .storage import BlobStore, PublicStore
 from .typical import (
-    TZ, SlotAccumulator, build_profiles, has_any_value, meta_document,
+    TZ, SlotAccumulator, build_calibrated, has_any_value, meta_document,
     profile_document, window_days,
 )
 
@@ -25,6 +25,7 @@ class RunStats:
     stations: int = 0
     rows_read: int = 0
     bad_lines: int = 0
+    dead_polls: int = 0  # 0 bikes and 0 docks while renting: dropped as a dead sensor
     duration_ms: int = 0
 
 
@@ -55,7 +56,7 @@ def run(raw: BlobStore, public: PublicStore, *, now: datetime) -> int:
         daily = accumulator.daily_values()
         stations = station_list(raw.latest_station_info())
         stats.stations = len(stations)
-        profiles = build_profiles(daily, today)
+        profiles = build_calibrated(daily, today)
         ids = [s["id"] for s in stations]
         docs = {dt: profile_document(dt, profiles[dt], ids) for dt in DAY_TYPES}
         if not has_any_value(docs.values()):
@@ -66,6 +67,7 @@ def run(raw: BlobStore, public: PublicStore, *, now: datetime) -> int:
     except Exception as e:  # noqa: BLE001 - top-level guard; old public files stay live
         error = str(e)
     stats.rows_read, stats.bad_lines = accumulator.rows_read, accumulator.bad_lines
+    stats.dead_polls = accumulator.dead_polls
     stats.duration_ms = round((time.monotonic() - start) * 1000)
     _log_run(now, stats, error)
     return 0 if error is None else 1

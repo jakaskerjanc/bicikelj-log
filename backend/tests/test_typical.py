@@ -1,13 +1,13 @@
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
 from bicikelj_log.models import station_list
 from bicikelj_log.typical import (
-    FIELDS, SHRINK_PRIOR_WEIGHT, SLOTS_PER_DAY, Profile, SlotAccumulator, SlotValues,
-    build_profiles, has_any_value, local_slot, meta_document, profile_document, shrink,
-    weight, window_days,
+    FIELDS, K_FALLBACK, LEGACY, SLOTS_PER_DAY, Profile, ProfileSet, Recipe, SlotAccumulator,
+    DailySlots, SlotValues, build_profiles, empirical_k, has_any_value, local_slot, meta_document,
+    profile_document, shrink, smooth_121, weight, window_days,
 )
 from tests.conftest import status_line as line
 
@@ -106,16 +106,21 @@ def test_window_is_56_local_days_before_today():
     assert days[-1] == date(2026, 9, 22)
 
 
-def test_weight_halves_every_21_days():
-    assert weight(date(2026, 9, 1), date(2026, 9, 22)) == pytest.approx(0.5)
+def test_weight_halves_every_14_days():
+    assert weight(date(2026, 9, 8), date(2026, 9, 22)) == pytest.approx(0.5)
     assert weight(date(2026, 9, 22), date(2026, 9, 22)) == 1.0
 
 
+def test_weight_with_legacy_half_life():
+    assert weight(date(2026, 9, 1), date(2026, 9, 22), 21) == pytest.approx(0.5)
+
+
 def test_shrink():
-    assert shrink(2.0, 10.0, 4.0) == pytest.approx(7.0)
-    assert shrink(0.0, None, 4.0) == 4.0
-    assert shrink(0.0, None, None) is None
-    assert shrink(1.0, 3.0, None) == 3.0
+    assert shrink(2.0, 10.0, 4.0, 2.0) == pytest.approx(7.0)
+    assert shrink(8.0, 10.0, 0.0, 8.0) == pytest.approx(5.0)
+    assert shrink(0.0, None, 4.0, 2.0) == 4.0
+    assert shrink(0.0, None, None, 2.0) is None
+    assert shrink(1.0, 3.0, None, 2.0) == 3.0
 
 
 # ---- build_profiles --------------------------------------------------------
@@ -131,7 +136,8 @@ def _golden_daily():
 
 
 def test_golden_worked_example_from_spec():
-    p = build_profiles(_golden_daily(), BUILD)
+    # The 2026-09 recipe (K = 2, half-life 21 days, no smoothing) still reproduces the spec's example.
+    p = build_profiles(_golden_daily(), BUILD, LEGACY)
     assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(9.57, abs=0.01)
     assert p["mon"].days_used == pytest.approx(1.736, abs=0.001)
 
@@ -160,7 +166,8 @@ def test_holiday_with_own_data_is_shrunk_toward_sunday():
     p = build_profiles({("1", hol, SLOT): sv(2.0), ("1", sun_day, SLOT): sv(10.0)}, build)
     n = weight(hol, build)
     sun = p["sun"].stations["1"]["bikes"][SLOT]
-    k = SHRINK_PRIOR_WEIGHT
+    k = p.k["bikes"]
+    assert k == K_FALLBACK  # far too little data for an empirical-Bayes K
     assert p["holiday"].stations["1"]["bikes"][SLOT] == pytest.approx((n * 2.0 + k * sun) / (n + k))
     assert p["holiday"].days_used == pytest.approx(n)
 
@@ -239,13 +246,17 @@ def test_profile_document_shape_rounding_and_station_set():
 
 
 def test_meta_document():
-    profiles = {dt: Profile(days_used=1.736 if dt == "mon" else 0.0, stations={})
-                for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")}
+    profiles = ProfileSet({dt: Profile(days_used=1.736 if dt == "mon" else 0.0, stations={})
+                           for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")},
+                          k={"bikes": 37.04, "docks": 36.0, "p_empty": 39.0, "p_full": 90.0})
     meta = meta_document(profiles, station_list(INFO), datetime(2026, 9, 23, 1, 30, 12, tzinfo=timezone.utc))
     assert meta["generated_at"] == "2026-09-23T01:30:12Z"
     assert meta["timezone"] == "Europe/Ljubljana"
-    assert (meta["slot_minutes"], meta["window_days"], meta["half_life_days"], meta["k"]) == (15, 56, 21, 2)
-    assert json.dumps(meta["k"]) == "2"  # contract says "k": 2, not 2.0
+    assert (meta["slot_minutes"], meta["window_days"], meta["half_life_days"]) == (15, 56, 14)
+    assert meta["k"] == 37.0  # still one number (the bikes K) for v1 readers
+    assert meta["k_by_field"] == {"bikes": 37.0, "docks": 36.0, "p_empty": 39.0, "p_full": 90.0}
+    assert meta["probability_smoothing"] == [1, 2, 1]
+    assert meta["nowcast"] is None  # not fitted in this build
     assert meta["profiles"]["mon"] == {"days_used": 1.7}
     assert list(meta["profiles"]) == ["mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday"]
     assert meta["holidays"][0] == "2026-10-31"
@@ -257,3 +268,347 @@ def test_has_any_value():
     assert has_any_value([{"stations": {"1": nulls}}]) is False
     some = dict(nulls, bikes=[1.0] + [None] * (SLOTS_PER_DAY - 1))
     assert has_any_value([{"stations": {"1": nulls}}, {"stations": {"1": some}}]) is True
+
+
+# ---- 2026-12 recipe: dead sensors, empirical-Bayes K, smoothing ---------------
+
+def test_accumulator_drops_zero_bikes_zero_docks_polls():
+    # Station 3 reported 0 bikes and 0 docks for 63 h while "renting": a dead sensor, not empty and full.
+    t0 = ts("2026-10-17T06:00:00+00:00")
+    acc = SlotAccumulator()
+    acc.add_lines([line(t0, bikes=0, docks=0), line(t0 + 300, bikes=2, docks=18)])
+    v = acc.daily_values()[("1", date(2026, 10, 17), 32)]
+    assert v == SlotValues(2.0, 18.0, 0.0, 0.0)
+    assert acc.rows_read == 2
+    assert acc.dead_polls == 1
+
+
+def test_accumulator_can_keep_dead_polls_for_the_legacy_backtest():
+    t0 = ts("2026-10-17T06:00:00+00:00")
+    acc = SlotAccumulator(drop_dead=False)
+    acc.add_lines([line(t0, bikes=0, docks=0)])
+    assert acc.daily_values()[("1", date(2026, 10, 17), 32)] == SlotValues(0.0, 0.0, 1.0, 1.0)
+
+
+def test_smooth_121_is_nan_aware_and_keeps_gaps():
+    assert smooth_121([0.0, 1.0, 0.0, None, 0.4]) == pytest.approx([1 / 3, 0.5, 1 / 3, None, 0.4])
+    assert smooth_121([None, None]) == [None, None]
+
+
+def _weekday_samples(type_means: dict[str, float], noise: list[float]):
+    """samples[(sid, slot, type)] = values: mean per type plus the same zero-mean noise for every type."""
+    out = {}
+    for sid in ("1", "2", "3"):
+        for slot in range(4):
+            for t, m in type_means.items():
+                out[(sid, slot, t)] = [SlotValues(m + e, 20 - m - e, 0.1 + e / 100, 0.1) for e in noise]
+    return out
+
+
+def test_empirical_k_is_large_when_weekdays_only_differ_by_noise():
+    k = empirical_k(_weekday_samples(dict.fromkeys(("mon", "tue", "wed", "thu", "fri"), 5.0), [-4, 4, -4, 4]))
+    assert k["bikes"] == 1000.0  # capped: no real between-weekday difference at all
+
+
+def test_empirical_k_is_sigma2_over_tau2():
+    means = {"mon": 2.0, "tue": 4.0, "wed": 6.0, "thu": 8.0, "fri": 10.0}
+    k = empirical_k(_weekday_samples(means, [-4.0, 4.0, -4.0, 4.0]))
+    sigma2 = 64 / 3                       # sample variance of [-4, 4, -4, 4]
+    tau2 = 10.0 - sigma2 / 4              # var of the type means (ddof=1) minus the noise in them
+    assert k["bikes"] == pytest.approx(sigma2 / tau2)  # about 4.6
+
+
+def test_empirical_k_never_goes_below_k_min():
+    means = {"mon": 2.0, "tue": 4.0, "wed": 6.0, "thu": 8.0, "fri": 10.0}
+    assert empirical_k(_weekday_samples(means, [-1.0, 1.0, -1.0, 1.0]))["bikes"] == 2.0
+
+
+def test_empirical_k_is_none_without_enough_days():
+    assert empirical_k({("1", 0, "mon"): [SlotValues(1, 1, 0, 0)]}) is None
+
+
+def test_production_recipe_smooths_probabilities_but_not_counts():
+    daily = {}
+    for d in range(1, 22):  # three weeks of Mondays..Sundays
+        day = date(2026, 9, d)
+        for slot in (31, 32, 33):
+            hit = slot == 32
+            daily[("1", day, slot)] = SlotValues(6.0 if hit else 2.0, 10.0, 1.0 if hit else 0.0, 0.0)
+    p = build_profiles(daily, BUILD)
+    st = p["tue"].stations["1"]
+    assert st["bikes"][31:34] == pytest.approx([2.0, 6.0, 2.0])
+    assert st["p_empty"][31:34] == pytest.approx([1 / 3, 0.5, 1 / 3])
+    assert st["p_empty"][30] is None  # no data there: smoothing does not invent values
+
+
+def test_legacy_recipe_does_not_smooth():
+    daily = {("1", date(2026, 9, 21), s): SlotValues(1.0, 1.0, float(s == 32), 0.0) for s in (31, 32, 33)}
+    st = build_profiles(daily, BUILD, LEGACY)["mon"].stations["1"]
+    assert st["p_empty"][31:34] == [0.0, 1.0, 0.0]
+
+
+def test_fixed_k_recipe():
+    daily = {("1", date(2026, 9, 21), SLOT): sv(10.0), ("1", date(2026, 9, 15), SLOT): sv(0.0)}
+    p = build_profiles(daily, BUILD, Recipe(k=4.0, half_life_days=float("inf")))
+    assert p.k == dict.fromkeys(FIELDS, 4.0)
+    # Monday: own mean 10 (n = 1), weekday prior 5 -> (1*10 + 4*5) / 5
+    assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(6.0)
+
+
+# ---- calibration of p_empty / p_full (review §3.2, §4.4) --------------------
+
+from bicikelj_log.typical import (  # noqa: E402
+    CAL_MIN_PAIRS, Calibration, build_calibrated, calibration_pairs, fit_calibration,
+)
+
+
+def test_calibration_interpolates_and_clamps():
+    cal = Calibration(x=[0.1, 0.5], y=[0.05, 0.25], n=[10, 10])
+    assert cal(0.0) == 0.05
+    assert cal(0.3) == pytest.approx(0.15)
+    assert cal(0.9) == 0.25
+    assert cal(None) is None
+
+
+def test_fit_calibration_maps_overconfident_p_to_observed_rate():
+    # p = 0.6 was empty 30 % of the time, p = 0.0 1 % of the time.
+    pairs = [(0.6, 1.0)] * 300 + [(0.6, 0.0)] * 700 + [(0.0, 1.0)] * 10 + [(0.0, 0.0)] * 990
+    cal = fit_calibration(pairs)
+    assert cal(0.6) == pytest.approx(0.3)
+    assert cal(0.0) == pytest.approx(0.01)
+    assert cal(0.3) == pytest.approx(0.155)  # interpolated between the two bins
+
+
+def test_fit_calibration_is_monotone():
+    # A noisy bin (0.45) that observed more than the bin above it is pooled with it.
+    pairs = [(0.45, 1.0)] * 600 + [(0.45, 0.0)] * 400 + [(0.65, 1.0)] * 400 + [(0.65, 0.0)] * 600
+    cal = fit_calibration(pairs)
+    assert cal.y == sorted(cal.y)
+    assert cal(0.45) == pytest.approx(0.5) and cal(0.65) == pytest.approx(0.5)
+
+
+def test_fit_calibration_needs_enough_pairs():
+    assert fit_calibration([(0.5, 1.0)] * (CAL_MIN_PAIRS - 1)) is None
+
+
+def test_calibration_pairs_compare_a_build_with_its_own_day():
+    day = date(2026, 9, 21)  # Monday
+    daily = {("1", day, 32): SlotValues(0, 9, 1.0, 0.0), ("2", day, 32): SlotValues(3, 9, 0.0, 0.5)}
+    prof = Profile(days_used=1.0, stations={
+        "1": {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.4] * 96, "p_full": [0.1] * 96},
+    })
+    pairs = calibration_pairs(daily, day, prof)
+    assert pairs == {"p_empty": [(0.4, 1.0)], "p_full": [(0.1, 0.0)]}  # station 2 has no prediction
+
+
+def _overconfident_history(today: date) -> DailySlots:
+    """Six weeks where every station-slot is empty on alternate weeks: raw p_empty swings, truth is 0.5."""
+    daily = {}
+    for back in range(1, 43):
+        day = today - timedelta(days=back)
+        empty = (back // 7) % 2 == 0
+        for sid in [str(i) for i in range(30)]:
+            for slot in range(32, 48):
+                daily[(sid, day, slot)] = SlotValues(0.0 if empty else 5.0, 5.0, float(empty), 0.0)
+    return daily
+
+
+def test_build_calibrated_applies_a_map_fitted_on_past_days_only():
+    today = date(2026, 12, 1)
+    daily = _overconfident_history(today)
+    daily[("0", today, 40)] = SlotValues(0, 0, 1.0, 1.0)  # today's partial data must not be used
+    p = build_calibrated(daily, today)
+    raw = build_profiles(daily, today)
+    assert p.calibration["p_empty"] is not None
+    assert p.calibration_days[0] == today - timedelta(days=21)
+    assert p.calibration_days[-1] == today - timedelta(days=1)
+    for dt in ("mon", "sat"):
+        got = p[dt].stations["1"]["p_empty"][40]
+        assert got == pytest.approx(p.calibration["p_empty"](raw[dt].stations["1"]["p_empty"][40]))
+    assert p["mon"].stations["1"]["bikes"] == raw["mon"].stations["1"]["bikes"]  # counts untouched
+
+
+def test_build_calibrated_without_enough_history_publishes_raw():
+    today = date(2026, 12, 1)
+    daily = {("1", today - timedelta(days=1), 40): SlotValues(1, 1, 0.5, 0.0)}
+    p = build_calibrated(daily, today)
+    assert p.calibration == {"p_empty": None, "p_full": None}
+    assert p["mon"].stations["1"]["p_empty"] == build_profiles(daily, today)["mon"].stations["1"]["p_empty"]
+
+
+def test_legacy_recipe_is_not_calibrated():
+    today = date(2026, 12, 1)
+    p = build_calibrated(_overconfident_history(today), today, LEGACY)
+    assert p.calibration == {"p_empty": None, "p_full": None}
+
+
+def test_meta_records_the_calibration_map():
+    profiles = ProfileSet({dt: Profile(days_used=0.0, stations={})
+                           for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")},
+                          k=dict.fromkeys(FIELDS, 8.0))
+    profiles.calibration = {"p_empty": Calibration(x=[0.01234, 0.5], y=[0.02, 0.25], n=[900, 100]),
+                            "p_full": None}
+    profiles.calibration_days = [date(2026, 11, 10), date(2026, 11, 30)]
+    meta = meta_document(profiles, station_list(INFO), datetime(2026, 12, 1, 1, 30, tzinfo=timezone.utc))
+    assert meta["calibration"] == {
+        "method": "binned isotonic, refitted nightly on the previous days' outcomes",
+        "from": "2026-11-10", "to": "2026-11-30", "days": 2,
+        "p_empty": {"x": [0.0123, 0.5], "y": [0.02, 0.25], "n": [900, 100]},
+        "p_full": None,
+    }
+
+
+def test_fit_calibration_pools_sparse_bins_into_their_neighbour():
+    from bicikelj_log.typical import CAL_MIN_BIN
+    pairs = [(0.0, 0.0)] * 2000 + [(0.5, 0.0)] * (CAL_MIN_BIN - 1) + [(0.62, 1.0)] * 4 + [(0.86, 1.0)] * 4
+    cal = fit_calibration(pairs)
+    # The 0.5, 0.62 and 0.86 bins are too thin alone: they become one knot at their mean p.
+    assert len(cal.x) == 2
+    assert cal.n == [2000, CAL_MIN_BIN + 7]
+    assert cal.y[1] == pytest.approx(8 / (CAL_MIN_BIN + 7))
+
+
+# ---- nowcast lookup table (review §4.6) ---------------------------------------
+
+from bicikelj_log.typical import NOWCAST_LEADS, NOWCAST_MIN_CELL, fit_nowcast  # noqa: E402
+
+
+def test_fit_nowcast_table_from_live_bucket_and_profile_p():
+    day = date(2026, 11, 30)  # Monday
+    daily, stations = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96,
+                         "p_empty": [0.25] * 96, "p_full": [0.05] * 96}
+        for slot in range(96):
+            # Stations that are empty at a slot stay empty: live 0 bikes -> empty later.
+            daily[(sid, day, slot)] = SlotValues(0.0, 10.0, 1.0, 0.0)
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": None, "p_full": None})
+    assert table["leads_min"] == [15 * lead for lead in NOWCAST_LEADS]
+    lead = NOWCAST_LEADS.index(4)
+    assert table["p_empty"][lead][0][2] == 1.0      # live 0 bikes, profile p_empty in [0.2, 0.3)
+    assert table["p_empty"][lead][3][2] is None     # no station had 3 bikes: unknown, not 0
+    assert table["p_full"][lead][6][0] == 0.0       # 10 free docks (bucket 6+), p_full in [0, 0.1)
+
+
+def test_fit_nowcast_uses_the_previous_day_across_midnight():
+    day = date(2026, 12, 1)
+    stations, daily = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.0] * 96, "p_full": [0.0] * 96}
+        daily[(sid, day, 0)] = SlotValues(0.0, 5.0, 1.0, 0.0)
+        daily[(sid, day - timedelta(days=1), 95)] = SlotValues(2.0, 5.0, 0.0, 0.0)  # 15 min earlier
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": None, "p_full": None})
+    assert table["p_empty"][0][2][0] == 1.0
+
+
+def test_fit_nowcast_reads_profile_p_after_calibration():
+    day = date(2026, 11, 30)
+    stations, daily = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.9] * 96, "p_full": [0.0] * 96}
+        daily[(sid, day, 10)] = SlotValues(1.0, 5.0, 0.0, 0.0)
+        daily[(sid, day, 11)] = SlotValues(1.0, 5.0, 0.5, 0.0)
+    halve = Calibration(x=[0.0, 1.0], y=[0.0, 0.5], n=[1, 1])
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": halve, "p_full": None})
+    assert table["p_empty"][0][1][4] == 0.5  # 0.9 calibrated to 0.45 -> decile 4
+
+
+# ---- special days in the build ------------------------------------------------
+
+def test_special_days_do_not_train_any_profile():
+    build = date(2027, 1, 5)
+    daily = {("1", date(2026, 12, 28), SLOT): sv(1.0),   # Monday in the Christmas week: reduced
+             ("1", date(2027, 1, 4), SLOT): sv(9.0)}     # ordinary Monday
+    p = build_profiles(daily, build)
+    assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(9.0)
+    assert p["sat"].stations["1"]["bikes"][SLOT] is None
+    assert p["mon"].days_used == pytest.approx(weight(date(2027, 1, 4), build))
+
+
+def test_school_break_days_still_train_their_weekday():
+    build = date(2026, 11, 3)
+    daily = {("1", date(2026, 10, 27), SLOT): sv(1.0),   # Tuesday in the autumn break
+             ("1", date(2026, 10, 20), SLOT): sv(9.0)}
+    p = build_profiles(daily, build, Recipe(k=0.0, half_life_days=float("inf")))
+    assert p["tue"].stations["1"]["bikes"][SLOT] == pytest.approx(5.0)
+
+
+def test_meta_publishes_upcoming_special_days():
+    profiles = ProfileSet({dt: Profile(days_used=0.0, stations={})
+                           for dt in ("mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday")},
+                          k=dict.fromkeys(FIELDS, 8.0))
+    meta = meta_document(profiles, station_list(INFO), datetime(2026, 12, 8, 1, 30, tzinfo=timezone.utc))
+    assert meta["special_days"]["2026-12-24"] == "sat"
+    assert "2026-12-25" not in meta["special_days"]  # holidays stay in "holidays"
+    assert meta["holidays"][0] == "2026-12-25"
+
+
+# ---- spread and per-station confidence (review §3.6, §3.8) ------------------
+
+from bicikelj_log.typical import SPREAD_FIELDS, SPREAD_MIN_DAYS, weighted_quantile  # noqa: E402
+
+
+def test_weighted_quantile():
+    assert weighted_quantile([(1.0, 5.0), (1.0, 1.0), (1.0, 3.0), (1.0, 9.0)], 0.1) == 1.0
+    assert weighted_quantile([(1.0, 5.0), (1.0, 1.0), (1.0, 3.0), (1.0, 9.0)], 0.9) == 9.0
+    assert weighted_quantile([(1.0, 1.0), (3.0, 7.0)], 0.5) == 7.0  # heavy weight wins
+
+
+def test_spread_is_p10_p90_of_the_group_days_around_the_profile():
+    build = date(2026, 9, 22)
+    daily = {}
+    for i, d in enumerate(range(1, 22)):  # Sep 1-21, weekdays only
+        day = date(2026, 9, d)
+        if day.weekday() < 5:
+            daily[("1", day, SLOT)] = sv(float(i % 10))  # values spread over 0..9
+    p = build_profiles(daily, build, Recipe(half_life_days=float("inf")))
+    st = p["wed"].stations["1"]
+    assert set(SPREAD_FIELDS) <= set(st)
+    lo, hi, mid = st["bikes_p10"][SLOT], st["bikes_p90"][SLOT], st["bikes"][SLOT]
+    assert 0 <= lo < mid < hi <= 9.5
+    assert st["bikes_p10"][SLOT + 1] is None  # no data in that slot
+
+
+def test_spread_needs_enough_days():
+    daily = {("1", date(2026, 9, d), SLOT): sv(float(d)) for d in range(14, 14 + SPREAD_MIN_DAYS - 1)
+             if date(2026, 9, d).weekday() < 5}
+    st = build_profiles(daily, BUILD)["mon"].stations["1"]
+    assert st["bikes_p10"][SLOT] is None and st["bikes_p90"][SLOT] is None
+
+
+def test_profile_document_rounds_spread_to_whole_numbers():
+    vals = [None] * SLOTS_PER_DAY
+    vals[SLOT] = 3.4
+    prof = Profile(days_used=1.0, stations={"1": {
+        "bikes": vals, "docks": vals, "p_empty": vals, "p_full": vals,
+        "bikes_p10": vals, "bikes_p90": vals, "docks_p10": vals, "docks_p90": vals}})
+    doc = profile_document("mon", prof, ["1", "2"])
+    assert doc["stations"]["1"]["bikes_p10"][SLOT] == 3
+    assert json.dumps(doc["stations"]["1"]["bikes_p90"][SLOT]) == "3"
+    assert set(doc["stations"]["2"]) == set(FIELDS) | set(SPREAD_FIELDS)
+
+
+def test_station_days_used_flags_new_and_reinstated_stations():
+    build = date(2026, 12, 1)
+    daily = {}
+    for back in range(1, 57):
+        day = build - timedelta(days=back)
+        daily[("old", day, SLOT)] = sv(5.0)
+        if back <= 3:  # back from a long outage three days ago
+            daily[("new", day, SLOT)] = sv(5.0)
+    p = build_profiles(daily, build)
+    assert p.station_days_used["old"] == pytest.approx(sum(p[dt].days_used for dt in p))
+    assert p.station_days_used["new"] == pytest.approx(sum(weight(build - timedelta(days=b), build) for b in (1, 2, 3)))
+    meta = meta_document(p, [{"id": "old", "name": "A", "lat": 0, "lon": 0, "capacity": 10},
+                             {"id": "new", "name": "B", "lat": 0, "lon": 0, "capacity": 10},
+                             {"id": "none", "name": "C", "lat": 0, "lon": 0, "capacity": 10}],
+                         datetime(2026, 12, 1, 1, 30, tzinfo=timezone.utc))
+    by_id = {s["id"]: s for s in meta["stations"]}
+    assert by_id["old"]["low_confidence"] is False
+    assert by_id["new"]["low_confidence"] is True
+    assert by_id["none"] == {"id": "none", "name": "C", "lat": 0, "lon": 0, "capacity": 10,
+                             "days_used": 0.0, "low_confidence": True}
+    assert by_id["new"]["days_used"] == round(p.station_days_used["new"], 1)

@@ -72,6 +72,14 @@ def test_run_publishes_eight_profiles_then_meta(capsys):
     line = last_log(capsys)
     assert line["ok"] is True
     assert (line["window_days_found"], line["stations"], line["rows_read"], line["bad_lines"]) == (1, 1, 1, 0)
+    assert line["dead_polls"] == 0
+
+
+def test_run_logs_dead_sensor_polls(capsys):
+    raw = FakeRaw({date(2026, 9, 21): status_line("2026-09-21T06:05:00+00:00", bikes=0, docks=0) + "\n"
+                   + status_line("2026-09-21T06:10:00+00:00", bikes=3) + "\n"})
+    assert bt.run(raw, FakePublic(), now=NOW) == 0
+    assert last_log(capsys)["dead_polls"] == 1
 
 
 def test_run_with_no_data_publishes_nothing_and_fails(capsys):

@@ -75,3 +75,57 @@ describe('fetchMeta / fetchProfile', () => {
     await expect(fetchMeta(BASE_URL)).rejects.toThrow(DataError);
   });
 });
+
+describe('parseMeta nowcast', () => {
+  const grid = () => Array.from({ length: 2 }, () => Array.from({ length: 3 }, () => Array<number | null>(10).fill(0.1)));
+  const nowcast = { leads_min: [15, 30], max_count: 2, p_empty: grid(), p_full: grid() };
+
+  it('reads the nowcast table', () => {
+    expect(parseMeta({ ...META, nowcast }).nowcast).toEqual({
+      leadsMin: [15, 30],
+      maxCount: 2,
+      pEmpty: grid(),
+      pFull: grid(),
+    });
+  });
+
+  it('treats a missing or malformed table as none, without failing the map', () => {
+    expect(parseMeta({ ...META, nowcast: undefined }).nowcast).toBeNull();
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, leads_min: [30, 15] } }).nowcast).toBeNull();
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, p_full: grid().slice(1) } }).nowcast).toBeNull();
+    const bad = grid();
+    bad[0][0][0] = 2;
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, p_empty: bad } }).nowcast).toBeNull();
+  });
+});
+
+describe('parseMeta special days', () => {
+  it('reads special days and drops malformed entries', () => {
+    const meta = parseMeta({
+      ...META,
+      special_days: { '2026-12-24': 'sat', '2026-12-28': 'sat', 'Dec 29': 'sat', '2026-12-30': 'holiday', '2026-12-31': 4 },
+    });
+    expect(meta.specialDays).toEqual({ '2026-12-24': 'sat', '2026-12-28': 'sat' });
+  });
+
+  it('is empty for an older meta.json', () => {
+    expect(parseMeta({ ...META, special_days: undefined }).specialDays).toEqual({});
+  });
+});
+
+describe('2026-12 additive fields', () => {
+  it('reads low_confidence on stations', () => {
+    const stations = [{ ...META.stations[0], days_used: 1.2, low_confidence: true }, { ...META.stations[1], low_confidence: false }];
+    const meta = parseMeta({ ...META, stations });
+    expect(meta.stations[0].lowConfidence).toBe(true);
+    expect(meta.stations[1].lowConfidence).toBeUndefined();
+  });
+
+  it('keeps valid spread series and drops malformed ones', () => {
+    const full = (v: number | null) => Array(96).fill(v);
+    const st = { bikes: full(1), docks: full(1), p_empty: full(0), p_full: full(0), bikes_p10: full(0), bikes_p90: full(3), docks_p10: [1, 2] };
+    const p = parseProfile({ profile: 'mon', days_used: 2, stations: { '1': st } }, 'mon');
+    expect(p.stations['1'].bikes_p90?.[0]).toBe(3);
+    expect(p.stations['1'].docks_p10).toBeUndefined();
+  });
+});
