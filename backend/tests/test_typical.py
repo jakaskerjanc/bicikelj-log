@@ -256,6 +256,7 @@ def test_meta_document():
     assert meta["k"] == 37.0  # still one number (the bikes K) for v1 readers
     assert meta["k_by_field"] == {"bikes": 37.0, "docks": 36.0, "p_empty": 39.0, "p_full": 90.0}
     assert meta["probability_smoothing"] == [1, 2, 1]
+    assert meta["nowcast"] is None  # not fitted in this build
     assert meta["profiles"]["mon"] == {"days_used": 1.7}
     assert list(meta["profiles"]) == ["mon", "tue", "wed", "thu", "fri", "sat", "sun", "holiday"]
     assert meta["holidays"][0] == "2026-10-31"
@@ -465,3 +466,51 @@ def test_fit_calibration_pools_sparse_bins_into_their_neighbour():
     assert len(cal.x) == 2
     assert cal.n == [2000, CAL_MIN_BIN + 7]
     assert cal.y[1] == pytest.approx(8 / (CAL_MIN_BIN + 7))
+
+
+# ---- nowcast lookup table (review §4.6) ---------------------------------------
+
+from bicikelj_log.typical import NOWCAST_LEADS, NOWCAST_MIN_CELL, fit_nowcast  # noqa: E402
+
+
+def test_fit_nowcast_table_from_live_bucket_and_profile_p():
+    day = date(2026, 11, 30)  # Monday
+    daily, stations = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96,
+                         "p_empty": [0.25] * 96, "p_full": [0.05] * 96}
+        for slot in range(96):
+            # Stations that are empty at a slot stay empty: live 0 bikes -> empty later.
+            daily[(sid, day, slot)] = SlotValues(0.0, 10.0, 1.0, 0.0)
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": None, "p_full": None})
+    assert table["leads_min"] == [15 * lead for lead in NOWCAST_LEADS]
+    lead = NOWCAST_LEADS.index(4)
+    assert table["p_empty"][lead][0][2] == 1.0      # live 0 bikes, profile p_empty in [0.2, 0.3)
+    assert table["p_empty"][lead][3][2] is None     # no station had 3 bikes: unknown, not 0
+    assert table["p_full"][lead][6][0] == 0.0       # 10 free docks (bucket 6+), p_full in [0, 0.1)
+
+
+def test_fit_nowcast_uses_the_previous_day_across_midnight():
+    day = date(2026, 12, 1)
+    stations, daily = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.0] * 96, "p_full": [0.0] * 96}
+        daily[(sid, day, 0)] = SlotValues(0.0, 5.0, 1.0, 0.0)
+        daily[(sid, day - timedelta(days=1), 95)] = SlotValues(2.0, 5.0, 0.0, 0.0)  # 15 min earlier
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": None, "p_full": None})
+    assert table["p_empty"][0][2][0] == 1.0
+
+
+def test_fit_nowcast_reads_profile_p_after_calibration():
+    day = date(2026, 11, 30)
+    stations, daily = {}, {}
+    for i in range(NOWCAST_MIN_CELL):
+        sid = str(i)
+        stations[sid] = {"bikes": [None] * 96, "docks": [None] * 96, "p_empty": [0.9] * 96, "p_full": [0.0] * 96}
+        daily[(sid, day, 10)] = SlotValues(1.0, 5.0, 0.0, 0.0)
+        daily[(sid, day, 11)] = SlotValues(1.0, 5.0, 0.5, 0.0)
+    halve = Calibration(x=[0.0, 1.0], y=[0.0, 0.5], n=[1, 1])
+    table = fit_nowcast(daily, {day: Profile(1.0, stations)}, calibration={"p_empty": halve, "p_full": None})
+    assert table["p_empty"][0][1][4] == 0.5  # 0.9 calibrated to 0.45 -> decile 4

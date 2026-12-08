@@ -75,3 +75,26 @@ describe('fetchMeta / fetchProfile', () => {
     await expect(fetchMeta(BASE_URL)).rejects.toThrow(DataError);
   });
 });
+
+describe('parseMeta nowcast', () => {
+  const grid = () => Array.from({ length: 2 }, () => Array.from({ length: 3 }, () => Array<number | null>(10).fill(0.1)));
+  const nowcast = { leads_min: [15, 30], max_count: 2, p_empty: grid(), p_full: grid() };
+
+  it('reads the nowcast table', () => {
+    expect(parseMeta({ ...META, nowcast }).nowcast).toEqual({
+      leadsMin: [15, 30],
+      maxCount: 2,
+      pEmpty: grid(),
+      pFull: grid(),
+    });
+  });
+
+  it('treats a missing or malformed table as none, without failing the map', () => {
+    expect(parseMeta({ ...META, nowcast: undefined }).nowcast).toBeNull();
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, leads_min: [30, 15] } }).nowcast).toBeNull();
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, p_full: grid().slice(1) } }).nowcast).toBeNull();
+    const bad = grid();
+    bad[0][0][0] = 2;
+    expect(parseMeta({ ...META, nowcast: { ...nowcast, p_empty: bad } }).nowcast).toBeNull();
+  });
+});

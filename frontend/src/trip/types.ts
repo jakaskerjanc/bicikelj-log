@@ -41,6 +41,10 @@ export interface StationOdds {
   station: Station;
   chance: number | null;
   acceptable: boolean;
+  /** The chance is a live-adjusted forecast (see nowcast.ts), not the typical value. */
+  liveAdjusted: boolean;
+  /** Live-adjusted bikes (pickup) or free docks (dropoff) expected then; null when there is no live forecast. */
+  expected: number | null;
 }
 
 export type TripResult =

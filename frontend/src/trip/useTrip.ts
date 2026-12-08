@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITED_DATA_DAYS } from '../controls/TypicalPanel';
+import type { LiveStatus } from '../data/live';
 import { DAYS, type Meta, type Station } from '../data/types';
 import { RouteError, fetchLeg } from './directions';
+import { nowcastChance, nowcastCount, type LiveContext } from './nowcast';
 import { THRESHOLD, selectStations, stationChance, timeline, type Profiles, type SelectQuery } from './plan';
 import { ljubljanaInstant, profileSlot } from './time';
 import type { LngLat, StationOdds, TripInputs, TripResult } from './types';
@@ -34,10 +36,11 @@ async function planTrip(
   q: SelectQuery,
   meta: Meta,
   profiles: Profiles,
+  live: LiveContext | null,
   signal: AbortSignal,
 ): Promise<TripResult> {
   const holidays = new Set(meta.holidays);
-  const selection = selectStations(q, meta.stations, profiles, holidays);
+  const selection = selectStations(q, meta.stations, profiles, holidays, live);
   if (selection.kind === 'no-station') return selection;
 
   if (selection.kind === 'walk') {
@@ -66,8 +69,14 @@ async function planTrip(
 
   // Stations stay as selected, but the odds are read at the moments the real durations put us there.
   const odds = (station: Station, role: 'pickup' | 'dropoff', at: Date): StationOdds => {
-    const chance = stationChance(profiles, holidays, station.id, role, at);
-    return { station, chance, acceptable: chance !== null && chance >= THRESHOLD[q.risk] };
+    const chance = stationChance(profiles, holidays, station.id, role, at, live);
+    return {
+      station,
+      chance,
+      acceptable: chance !== null && chance >= THRESHOLD[q.risk],
+      liveAdjusted: nowcastChance(live, profiles, holidays, station.id, role, at) !== null,
+      expected: nowcastCount(live, profiles, holidays, station.id, role === 'pickup' ? 'bikes' : 'docks', at),
+    };
   };
   const isThin = (at: Date) => (profiles[profileSlot(at, holidays).day]?.days_used ?? 0) < LIMITED_DATA_DAYS;
 
@@ -86,13 +95,23 @@ async function planTrip(
  * Turns the trip inputs into a planned route. Waits for the inputs to settle and for the typical profiles,
  * aborts requests superseded by new inputs, and never reports a result for anything but the current inputs.
  * `meta` and `profiles` must keep their identity between renders unless their content changes (as from useTypical).
+ * `live` (the station_status feed) adjusts the chances for trips within a few hours: the trip is planned
+ * again once when live data first arrives, not on every refresh, so the stations don't jump around.
  */
 export function useTrip(
   token: string,
   inputs: TripInputs,
   meta: Meta | null,
   profiles: Profiles,
+  live: LiveStatus | null = null,
 ): TripState {
+  // The latest live data, read when a plan starts; kept out of the planning effect's dependencies so each
+  // 30 s refresh doesn't re-plan. Updated in an effect declared before that one, so it is current there.
+  const liveRef = useRef(live);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  const liveReady = live !== null;
   const { timeMode, risk } = inputs;
   const fromLon = inputs.from?.at.lon;
   const fromLat = inputs.from?.at.lat;
@@ -126,7 +145,9 @@ export function useTrip(
     const finish = (state: Outcome['state']) => {
       if (!controller.signal.aborted) setOutcome({ query, attempt, state });
     };
-    planTrip(token, query, meta, profiles, controller.signal).then(
+    const snapshot = liveRef.current;
+    const context: LiveContext | null = snapshot ? { live: snapshot, now: new Date(), table: meta.nowcast } : null;
+    planTrip(token, query, meta, profiles, context, controller.signal).then(
       (result) => finish({ status: 'ready', result }),
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -136,7 +157,7 @@ export function useTrip(
       },
     );
     return () => controller.abort();
-  }, [token, query, settled, meta, profiles, attempt, retry]);
+  }, [token, query, settled, meta, profiles, attempt, retry, liveReady]);
 
   if (!query) return IDLE;
   return outcome?.query === query && outcome.attempt === attempt ? outcome.state : LOADING;

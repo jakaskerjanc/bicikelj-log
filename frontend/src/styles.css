@@ -794,6 +794,10 @@ body,
   color: var(--danger);
 }
 
+.trip-source {
+  font-size: 12px;
+}
+
 .trip-chance .icon {
   margin-right: 4px;
   vertical-align: -2px;

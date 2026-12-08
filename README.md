@@ -70,7 +70,9 @@ slot. Live at `https://bicikelj.jakas.si/`. Design:
 The **Live** button in the availability panel switches the map to the stations' current
 bikes / free docks, read straight from the operator's GBFS `station_status.json` (CORS-open)
 and refreshed every 30 s while the tab is visible. Override the feed with
-`VITE_LIVE_STATUS_URL` if needed.
+`VITE_LIVE_STATUS_URL` if needed. The trip planner reads the same feed: for pickups and
+drop-offs within 8 hours it shows a live-adjusted forecast (labelled "Live forecast")
+instead of the typical value; see `docs/superpowers/specs/2026-12-08-availability-accuracy-design.md` §3.
 
 ```bash
 cd frontend

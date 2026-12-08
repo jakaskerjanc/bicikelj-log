@@ -68,3 +68,30 @@ unchanged: they now mean what they say, and fewer stations are painted red or or
 
 Cost: 21 extra single-day-type builds. On the real 57-file window the whole job took 76 s and
 436 MB peak RSS locally (was 21 s / 391 MB); the job has 0.5 vCPU, 1 GiB and a 900 s timeout.
+
+## 3. Live nowcast in the trip planner (review §4.6, R1)
+
+For a pickup or drop-off moment within **8 hours** of now, the planner adjusts the typical values
+with the live `station_status` feed (`frontend/src/trip/nowcast.ts`):
+
+- **Counts:** `forecast(t) = profile(t) + (live_now − profile(now)) · 0.986^(minutes ahead / 15)`,
+  clamped at 0. Right now it is the live count; the deviation fades with a ~12 h half-life. Shown as
+  "≈ N bikes" / "≈ N free docks" next to the chance.
+- **Chances:** a lookup table published by the nightly job in `meta.json` → `"nowcast"`:
+  `p_empty[lead][live bikes 0..6+][decile of the (calibrated) profile p_empty at t]`, and the same
+  for `p_full` with live free docks, for leads of 15 min, 30 min, 1, 2, 4 and 8 h. It is refitted
+  every night from the same leave-future-out rebuilds as the calibration (§2): the "live" value is
+  the slot mean at t − lead (floored), the outcome is the observed share of empty (full) polls at t.
+  Cells with fewer than 30 observations are `null`. The frontend interpolates linearly between
+  leads, uses the nearest decile within ±2 when a cell is empty, and otherwise keeps the typical
+  chance. A station that is not renting (returning) counts as 0 bikes (free docks).
+- **When it is not used** (plain typical values instead): no live data yet, the feed failed, the
+  feed's `last_updated` is more than 10 minutes old (`LIVE_STALE_MS`), the station is missing from
+  the feed, the moment is more than 8 h ahead or in the past, or (for chances only) `meta.json`
+  has no table (published before this change).
+- **Labels:** each pickup/drop-off line says "Live forecast · ≈N bikes" or "Typical"; when only the
+  count is live-adjusted (older `meta.json`), "Typical chance · ≈N bikes (live)".
+- The feed is read while a trip has a start and a destination (as well as in live map mode),
+  refreshed every 30 s. The trip is re-planned once when live data first arrives, not on every
+  refresh, so the chosen stations do not jump around. Directions legs are cached, so this costs
+  no extra routing requests for the same stations.

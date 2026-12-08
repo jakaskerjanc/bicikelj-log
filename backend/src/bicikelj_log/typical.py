@@ -25,6 +25,11 @@ CAL_DAYS = 21
 CAL_BINS = 20
 CAL_MIN_PAIRS = 1000  # per field; fewer and the raw probabilities are published
 CAL_MIN_BIN = 100  # a bin with fewer pairs is pooled with the next one (the last into the previous)
+# Nowcast lookup table (review §4.6): P(empty | live count now, profile p at t, lead), from the same
+# leave-future-out rebuilds as the calibration.
+NOWCAST_LEADS = (1, 2, 4, 8, 16, 32)  # in slots: 15 min ... 8 h
+NOWCAST_MAX_COUNT = 6  # live counts of 6 or more share a bucket
+NOWCAST_MIN_CELL = 30  # fewer observations and the cell is published as null
 SLOT_MINUTES = 15
 SLOTS_PER_DAY = 24 * 60 // SLOT_MINUTES
 FIELDS = ("bikes", "docks", "p_empty", "p_full")
@@ -270,6 +275,7 @@ class ProfileSet(dict[str, Profile]):
         self.k = dict(k)  # shrinkage K per field
         self.calibration: dict[str, Calibration | None] = {"p_empty": None, "p_full": None}
         self.calibration_days: list[date] = []  # days whose outcomes the calibration was fitted on
+        self.nowcast: dict | None = None  # see fit_nowcast
 
 
 class _WeightedSum:
@@ -389,12 +395,13 @@ def build_calibrated(daily: DailySlots, today: date, recipe: Recipe = PRODUCTION
         return profiles
     since = today - timedelta(days=recipe.window_days)
     pairs: dict[str, list[tuple[float, float]]] = {"p_empty": [], "p_full": []}
+    past_profiles: dict[date, Profile] = {}
     for day in window_days(today, CAL_DAYS):
         dt = day_type(day)
         if dt == DayType.HOLIDAY:
             continue
-        past = build_profiles(daily, day, recipe, since=since, only=dt)
-        got = calibration_pairs(daily, day, past[dt])
+        past = past_profiles[day] = build_profiles(daily, day, recipe, since=since, only=dt)[dt]
+        got = calibration_pairs(daily, day, past)
         if got["p_empty"]:
             profiles.calibration_days.append(day)
         for f in pairs:
@@ -406,7 +413,57 @@ def build_calibrated(daily: DailySlots, today: date, recipe: Recipe = PRODUCTION
         for profile in profiles.values():
             for values in profile.stations.values():
                 values[f] = [cal(p) for p in values[f]]
+    profiles.nowcast = fit_nowcast(daily, past_profiles, profiles.calibration)
     return profiles
+
+
+def fit_nowcast(
+    daily: DailySlots, past_profiles: Mapping[date, Profile], calibration: Mapping[str, Calibration | None],
+) -> dict:
+    """Observed share of empty (full) polls at slot t, by lead, live count at t - lead and profile decile.
+
+    past_profiles[D] is the profile that would have been published for D (before calibration); its p is
+    calibrated with today's map, as the frontend will see it. The "live" count is the slot mean at
+    t - lead (on the previous day when that crosses midnight), floored and capped at NOWCAST_MAX_COUNT.
+    Result: {"leads_min": [...], "p_empty": [lead][count 0..6][decile 0..9], "p_full": ...}; a cell with
+    fewer than NOWCAST_MIN_CELL observations is None.
+    """
+    buckets = NOWCAST_MAX_COUNT + 1
+    sums = {f: [[[0.0] * 10 for _ in range(buckets)] for _ in NOWCAST_LEADS] for f in ("p_empty", "p_full")}
+    counts = {f: [[[0] * 10 for _ in range(buckets)] for _ in NOWCAST_LEADS] for f in ("p_empty", "p_full")}
+    live_field = {"p_empty": 0, "p_full": 1}  # bikes predict emptiness, docks fullness
+    for day, profile in past_profiles.items():
+        yesterday = day - timedelta(days=1)
+        for sid, values in profile.stations.items():
+            preds = {}
+            for f in ("p_empty", "p_full"):
+                cal = calibration.get(f)
+                preds[f] = values[f] if cal is None else [cal(p) for p in values[f]]
+            for t in range(SLOTS_PER_DAY):
+                actual = daily.get(SlotKey(sid, day, t))
+                if actual is None:
+                    continue
+                for li, lead in enumerate(NOWCAST_LEADS):
+                    s = t - lead
+                    live = daily.get(SlotKey(sid, day, s) if s >= 0 else SlotKey(sid, yesterday, s + SLOTS_PER_DAY))
+                    if live is None:
+                        continue
+                    for f in ("p_empty", "p_full"):
+                        p = preds[f][t]
+                        if p is None:
+                            continue
+                        b = min(NOWCAST_MAX_COUNT, int(live[live_field[f]]))
+                        d = min(9, int(p * 10))
+                        sums[f][li][b][d] += getattr(actual, f)
+                        counts[f][li][b][d] += 1
+    table: dict = {"leads_min": [lead * SLOT_MINUTES for lead in NOWCAST_LEADS], "max_count": NOWCAST_MAX_COUNT}
+    for f in ("p_empty", "p_full"):
+        table[f] = [
+            [[round(sm / n, 3) if n >= NOWCAST_MIN_CELL else None for sm, n in zip(srow, nrow, strict=True)]
+             for srow, nrow in zip(slead, nlead, strict=True)]
+            for slead, nlead in zip(sums[f], counts[f], strict=True)
+        ]
+    return table
 
 
 def _calibration_meta(profiles: ProfileSet) -> dict:
@@ -452,6 +509,7 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
         "k_by_field": {f: round(profiles.k[f], 1) for f in FIELDS},
         "probability_smoothing": [1, 2, 1],
         "calibration": _calibration_meta(profiles),
+        "nowcast": profiles.nowcast,
         "profiles": {dt: {"days_used": round(profiles[dt].days_used, 1)} for dt in DAY_TYPES},
         "holidays": upcoming_holidays(generated_at.astimezone(TZ).date()),
         "stations": stations,

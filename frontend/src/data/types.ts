@@ -18,11 +18,27 @@ export interface Station {
   capacity: number;
 }
 
+/** One nowcast probability table cell per [lead][live count 0..maxCount][profile decile 0..9]; null = too few observations. */
+export type NowcastGrid = (number | null)[][][];
+
+/**
+ * meta.json `nowcast`: the observed chance a station is empty (full) at a later time, given its live bikes
+ * (free docks) now and its typical chance then, refitted by the nightly job. Absent from older meta.json.
+ */
+export interface NowcastTable {
+  leadsMin: number[];
+  maxCount: number;
+  pEmpty: NowcastGrid;
+  pFull: NowcastGrid;
+}
+
 export interface Meta {
   generated_at: string;
   stations: Station[];
   /** Upcoming public holidays as ISO dates (YYYY-MM-DD); empty if the backend doesn't publish any. */
   holidays: string[];
+  /** Null when meta.json has none (published before 2026-12) or it is malformed. */
+  nowcast: NowcastTable | null;
 }
 
 export interface StationSeries {

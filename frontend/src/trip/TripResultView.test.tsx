@@ -25,10 +25,13 @@ const leg = (mode: Leg['mode'], durationS: number): Leg => ({
   geometry: { type: 'LineString', coordinates: [] },
 });
 
-const odds = (index: number, chance: number | null, acceptable = true): StationOdds => ({
+const odds = (index: number, chance: number | null, acceptable = true, live: Partial<StationOdds> = {}): StationOdds => ({
   station: META.stations[index],
   chance,
   acceptable,
+  liveAdjusted: false,
+  expected: null,
+  ...live,
 });
 
 // 05:08 and 05:30 in Ljubljana (UTC+1 in November).
@@ -193,5 +196,25 @@ describe('TripResultView', () => {
   it('has no dot when the chance is unknown', () => {
     render(<TripResultView state={ready(bike({ pickup: odds(0, null, false) }))} inputs={INPUTS} now={NOW} />);
     expect(screen.getByText('Bike chance unknown').querySelector('.trip-chance-dot')).toBeNull();
+  });
+});
+
+describe('TripResultView live labels', () => {
+  it('labels typical chances as typical', () => {
+    render(<TripResultView state={ready(bike())} inputs={INPUTS} now={NOW} />);
+    expect(screen.getAllByText('Typical')).toHaveLength(2);
+  });
+
+  it('labels a live-adjusted chance as a live forecast with the expected count', () => {
+    const pickup = odds(0, 0.95, true, { liveAdjusted: true, expected: 3.4 });
+    render(<TripResultView state={ready(bike({ pickup }))} inputs={INPUTS} now={NOW} />);
+    expect(screen.getByText('Live forecast · ≈3 bikes')).toBeInTheDocument();
+    expect(screen.getByText('Typical')).toBeInTheDocument(); // the drop-off
+  });
+
+  it('says when only the count is live (meta.json without a nowcast table)', () => {
+    const dropoff = odds(1, 0.4, false, { expected: 6 });
+    render(<TripResultView state={ready(bike({ dropoff }))} inputs={INPUTS} now={NOW} />);
+    expect(screen.getByText('Typical chance · ≈6 free docks (live)')).toBeInTheDocument();
   });
 });

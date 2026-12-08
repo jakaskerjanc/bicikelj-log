@@ -3,6 +3,7 @@
 
 import type { Day, Profile, Station } from '../data/types';
 import { distanceM } from './geo';
+import { nowcastChance, type LiveContext } from './nowcast';
 import { profileSlot } from './time';
 import type { LngLat, Risk, TimeMode } from './types';
 
@@ -89,8 +90,8 @@ export function timeline(time: Date, mode: TimeMode, legs: LegSeconds): Timeline
 
 /**
  * Chance of finding a bike (pickup, 1 − p_empty) or a free dock (dropoff, 1 − p_full) at station `id` at
- * the moment `at`, from the typical profile of that moment's Ljubljana day. Null when that day's profile,
- * the station or the slot value is missing.
+ * the moment `at`: live-adjusted (see nowcast.ts) when `live` allows it, otherwise from the typical profile
+ * of that moment's Ljubljana day. Null when that day's profile, the station or the slot value is missing.
  */
 export function stationChance(
   profiles: Profiles,
@@ -98,7 +99,10 @@ export function stationChance(
   id: string,
   role: 'pickup' | 'dropoff',
   at: Date,
+  live: LiveContext | null = null,
 ): number | null {
+  const adjusted = nowcastChance(live, profiles, holidays, id, role, at);
+  if (adjusted !== null) return adjusted;
   const { day, slot } = profileSlot(at, holidays);
   const station = profiles[day]?.stations[id];
   if (!station) return null;
@@ -147,6 +151,7 @@ export function selectStations(
   stations: Station[],
   profiles: Profiles,
   holidays: ReadonlySet<string>,
+  live: LiveContext | null = null,
 ): Selection {
   const pickups = stations.filter((s) => distanceM(q.from, s) <= MAX_WALK_M);
   const dropoffs = stations.filter((s) => distanceM(q.to, s) <= MAX_WALK_M);
@@ -168,8 +173,8 @@ export function selectStations(
       walk2: walkSeconds(dropoff, q.to),
     };
     const { atPickup, atDropoff } = timeline(q.time, q.timeMode, estimate);
-    const pickupChance = stationChance(profiles, holidays, pickup.id, 'pickup', atPickup);
-    const dropoffChance = stationChance(profiles, holidays, dropoff.id, 'dropoff', atDropoff);
+    const pickupChance = stationChance(profiles, holidays, pickup.id, 'pickup', atPickup, live);
+    const dropoffChance = stationChance(profiles, holidays, dropoff.id, 'dropoff', atDropoff, live);
     if (pickupChance !== null) anyPickupData = true;
     if (pickupChance === null || dropoffChance === null) continue;
     candidates.push({ pickup, dropoff, estimate, total: totalSeconds(estimate), pickupChance, dropoffChance });

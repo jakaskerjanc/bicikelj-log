@@ -1,4 +1,14 @@
-import { SLOTS_PER_DAY, type Day, type Meta, type Profile, type Series, type Station, type StationSeries } from './types';
+import {
+  SLOTS_PER_DAY,
+  type Day,
+  type Meta,
+  type NowcastGrid,
+  type NowcastTable,
+  type Profile,
+  type Series,
+  type Station,
+  type StationSeries,
+} from './types';
 
 /** Any failure to fetch or understand a published document. */
 export class DataError extends Error {
@@ -37,6 +47,34 @@ function parseHolidays(x: unknown): string[] {
   return Array.isArray(x) ? x.filter((d): d is string => typeof d === 'string' && ISO_DATE.test(d)) : [];
 }
 
+const isProbability = (v: unknown) => v === null || (typeof v === 'number' && v >= 0 && v <= 1);
+
+function isGrid(x: unknown, leads: number, counts: number): x is NowcastGrid {
+  return (
+    Array.isArray(x) &&
+    x.length === leads &&
+    x.every(
+      (lead) =>
+        Array.isArray(lead) &&
+        lead.length === counts &&
+        lead.every((row) => Array.isArray(row) && row.length === 10 && row.every(isProbability)),
+    )
+  );
+}
+
+/** Planner-only field, added 2026-12: anything missing or malformed means "no nowcast", never a failed map. */
+function parseNowcast(x: unknown): NowcastTable | null {
+  if (!isObject(x) || !Array.isArray(x.leads_min) || typeof x.max_count !== 'number') return null;
+  const leads = x.leads_min;
+  if (leads.length === 0 || !leads.every((m, i) => typeof m === 'number' && m > 0 && (i === 0 || m > leads[i - 1]))) {
+    return null;
+  }
+  const counts = x.max_count + 1;
+  if (!Number.isInteger(x.max_count) || x.max_count < 0) return null;
+  if (!isGrid(x.p_empty, leads.length, counts) || !isGrid(x.p_full, leads.length, counts)) return null;
+  return { leadsMin: leads as number[], maxCount: x.max_count, pEmpty: x.p_empty, pFull: x.p_full };
+}
+
 export function parseMeta(x: unknown): Meta {
   if (!isObject(x) || typeof x.generated_at !== 'string' || !Array.isArray(x.stations) || !x.stations.every(isStation)) {
     throw new DataError('meta.json: unexpected shape');
@@ -45,6 +83,7 @@ export function parseMeta(x: unknown): Meta {
     generated_at: x.generated_at,
     stations: x.stations.map(({ id, name, lat, lon, capacity }) => ({ id, name, lat, lon, capacity })),
     holidays: parseHolidays(x.holidays),
+    nowcast: parseNowcast(x.nowcast),
   };
 }
 

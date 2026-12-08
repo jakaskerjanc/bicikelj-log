@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAYS, type Day, type Meta, type Profile } from '../data/types';
+import type { LiveStatus } from '../data/live';
 import { FAIL, META, makeProfile, mockFetch, series, stationSeries, type Routes } from '../test/fixtures';
 import { clearLegCache } from './directions';
 import { ljubljanaInstant } from './time';
@@ -53,11 +54,15 @@ interface Props {
   inputs: TripInputs;
   meta: Meta | null;
   profiles: Partial<Record<Day, Profile>>;
+  live?: LiveStatus | null;
 }
 const props = (over: Partial<Props> = {}): Props => ({ inputs: inputs(), meta: META, profiles: profiles(), ...over });
 
 function render(initial: Props, wrapper?: typeof StrictMode) {
-  return renderHook((p: Props) => useTrip(TOKEN, p.inputs, p.meta, p.profiles), { initialProps: initial, wrapper });
+  return renderHook((p: Props) => useTrip(TOKEN, p.inputs, p.meta, p.profiles, p.live ?? null), {
+    initialProps: initial,
+    wrapper,
+  });
 }
 
 /** Let the debounce elapse. Time also advances on its own (shouldAdvanceTime), so waitFor keeps working. */
@@ -384,5 +389,72 @@ describe('useTrip', () => {
     unmount();
     await elapse(1000);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTrip with live data', () => {
+  // p_empty for a station with no bikes now: 0.08 at every lead and decile (chance 0.92, still acceptable).
+  const grid = (empty: number, other: number) =>
+    Array.from({ length: 6 }, () => Array.from({ length: 7 }, (_, c) => Array<number | null>(10).fill(c === 0 ? empty : other)));
+  const withTable: Meta = {
+    ...META,
+    nowcast: { leadsMin: [15, 30, 60, 120, 240, 480], maxCount: 6, pEmpty: grid(0.08, 0.01), pFull: grid(0.5, 0.0) },
+  };
+  const live = (bikes1: number): LiveStatus => ({
+    updatedAt: at('04:58'),
+    stations: {
+      '1': { bikes: bikes1, docks: 20 - bikes1, renting: true, returning: true },
+      '2': { bikes: 5, docks: 17, renting: true, returning: true },
+    },
+  });
+
+  beforeEach(() => vi.setSystemTime(at('04:58')));
+
+  it('adjusts the chances near now with the live feed and labels them as live', async () => {
+    mockFetch(routes());
+    const { result } = render(props({ meta: withTable, live: live(0) }));
+    await ready(result);
+    const trip = bikeOf(result.current);
+    expect(trip.pickup.liveAdjusted).toBe(true);
+    expect(trip.pickup.chance).toBeCloseTo(0.92);
+    expect(trip.pickup.expected).not.toBeNull();
+    expect(trip.dropoff.liveAdjusted).toBe(true);
+    expect(trip.dropoff.chance).toBeCloseTo(1);
+  });
+
+  it('keeps the typical chances without live data', async () => {
+    mockFetch(routes());
+    const { result } = render(props({ meta: withTable }));
+    await ready(result);
+    const trip = bikeOf(result.current);
+    expect(trip.pickup.liveAdjusted).toBe(false);
+    expect(trip.pickup.expected).toBeNull();
+    expect(trip.pickup.chance).toBeCloseTo(0.95);
+  });
+
+  it('keeps the typical chances for a trip more than 8 hours ahead', async () => {
+    mockFetch(routes());
+    const { result } = render(props({ meta: withTable, live: live(0), inputs: inputs({ time: '14:00' }) }));
+    await ready(result);
+    expect(bikeOf(result.current).pickup.liveAdjusted).toBe(false);
+  });
+
+  it('with an older meta.json (no table) keeps the typical chance but still forecasts the count', async () => {
+    mockFetch(routes());
+    const { result } = render(props({ live: live(0) }));
+    await ready(result);
+    const trip = bikeOf(result.current);
+    expect(trip.pickup.liveAdjusted).toBe(false);
+    expect(trip.pickup.chance).toBeCloseTo(0.95);
+    expect(trip.pickup.expected).toBeCloseTo(0, 0);
+  });
+
+  it('plans again once when live data first arrives', async () => {
+    mockFetch(routes());
+    const { result, rerender } = render(props({ meta: withTable }));
+    await ready(result);
+    expect(bikeOf(result.current).pickup.liveAdjusted).toBe(false);
+    rerender(props({ meta: withTable, live: live(0) }));
+    await waitFor(() => expect(bikeOf(result.current).pickup.liveAdjusted).toBe(true));
   });
 });
