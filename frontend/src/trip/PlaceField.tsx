@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Station } from '../data/types';
-import { LJUBLJANA_CENTER, insideLjubljana } from './boundary';
+import { LJUBLJANA_CENTER, OUTSIDE_NOTICE, insideLjubljana } from './boundary';
 import { matchStations, searchPlaces } from './search';
 import type { LngLat, Place } from './types';
 
@@ -17,7 +17,16 @@ export interface PlaceFieldProps {
 
 const SEARCH_PAUSE_MS = 400;
 const MIN_SEARCH_CHARS = 3;
-const OUTSIDE_NOTICE = 'Pick a point inside Ljubljana';
+/** GeolocationPositionError.PERMISSION_DENIED. */
+const PERMISSION_DENIED = 1;
+
+/** Each says what went wrong and what still works: the map can always set the start. */
+const LOCATION_NOTICE = {
+  unsupported: "This browser can't share your location. Choose on map instead.",
+  denied: 'Location access is off. Allow it, or choose on map.',
+  failed: "Couldn't get your location. Try again, or choose on map.",
+  outside: "You're outside Ljubljana. Choose a start on the map.",
+} as const;
 
 /** The answer to one query: places, or the search failed. */
 type SearchOutcome = { query: string; places: Place[] } | { query: string; failed: true };
@@ -80,7 +89,7 @@ export function PlaceField({ label, value, onChange, stations, token, allowMyLoc
     setOpen(false);
     setText(null);
     if (!navigator.geolocation) {
-      onNotice("Couldn't get your location");
+      onNotice(LOCATION_NOTICE.unsupported);
       return;
     }
     const request = ++fixRequest.current;
@@ -89,10 +98,11 @@ export function PlaceField({ label, value, onChange, stations, token, allowMyLoc
         if (request !== fixRequest.current) return;
         const at: LngLat = { lon: coords.longitude, lat: coords.latitude };
         if (insideLjubljana(at)) onChange({ name: 'My location', detail: '', at });
-        else onNotice(OUTSIDE_NOTICE);
+        else onNotice(LOCATION_NOTICE.outside);
       },
-      () => {
-        if (request === fixRequest.current) onNotice("Couldn't get your location");
+      (error) => {
+        if (request !== fixRequest.current) return;
+        onNotice(error?.code === PERMISSION_DENIED ? LOCATION_NOTICE.denied : LOCATION_NOTICE.failed);
       },
     );
   };
@@ -197,7 +207,7 @@ export function PlaceField({ label, value, onChange, stations, token, allowMyLoc
           </ul>
           {failed && (
             <p role="status" className="trip-suggestion-note">
-              Search unavailable
+              Address search failed. Station names still work.
             </p>
           )}
         </div>

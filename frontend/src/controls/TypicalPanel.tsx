@@ -52,7 +52,7 @@ function LiveStatus({ live }: { live: LivePanelState }) {
   if (live.status === 'error') {
     return (
       <span className="error" role="alert">
-        {shown ? `Couldn't refresh · showing ${shown}` : "Couldn't load live data."}{' '}
+        {shown ? `Couldn't refresh · data from ${shown}` : "Couldn't load live data."}{' '}
         <button type="button" onClick={live.onRetry}>
           Retry
         </button>
@@ -106,7 +106,7 @@ export function TypicalPanel(props: TypicalPanelProps) {
             {status === 'loading' && <span className="skeleton" role="status" aria-label="Loading data" />}
             {status === 'error' && (
               <span className="error" role="alert">
-                Couldn't load data.{' '}
+                Couldn't load availability.{' '}
                 <button type="button" onClick={props.onRetry}>
                   Retry
                 </button>
@@ -115,7 +115,9 @@ export function TypicalPanel(props: TypicalPanelProps) {
             {status === 'ready' && daysUsed !== null && daysUsed < LIMITED_DATA_DAYS && (
               <span className="muted">Limited data</span>
             )}
-            {!planning && (
+            {/* With the day's data missing nothing on the map is coloured, so the legend steps aside for the error
+                and the row stays on one line. */}
+            {!planning && status !== 'error' && (
               <span className="panel-status-end">
                 <Legend mode={mode} />
               </span>

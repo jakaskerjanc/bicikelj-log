@@ -77,9 +77,14 @@ describe('TypicalPanel', () => {
 
   it('shows an error with Retry', async () => {
     const props = setup({ status: 'error', daysUsed: null });
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load data.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load availability.");
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(props.onRetry).toHaveBeenCalled();
+  });
+
+  it('drops the legend while the data has failed: nothing on the map is coloured', () => {
+    setup({ status: 'error', daysUsed: null });
+    expect(screen.queryByText('Available')).not.toBeInTheDocument();
   });
 
   it('puts the legend at the end of the time row', () => {
@@ -136,7 +141,7 @@ describe('TypicalPanel', () => {
 
     it('a failed refresh says how old the data on the map is', () => {
       setup({ live: { ...ready, status: 'error' } });
-      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't refresh · showing 10:30 PM");
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't refresh · data from 10:30 PM");
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     });
 

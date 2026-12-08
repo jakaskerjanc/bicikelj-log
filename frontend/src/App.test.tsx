@@ -1,3 +1,4 @@
+import { OUTSIDE_NOTICE } from './trip/boundary';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -157,7 +158,7 @@ describe('App', () => {
     const routes = allRoutes();
     routes['mon.json'] = FAIL;
     renderApp(routes);
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load data.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load availability.");
     routes['mon.json'] = makeProfile('mon');
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -198,7 +199,7 @@ describe('App', () => {
       // The chart marker is back on the current time (11:00), not the 8 PM picked before.
       expect(screen.getByRole('button', { name: /^11:00 AM:/ })).toHaveAttribute('aria-current', 'true');
       await userEvent.click(screen.getByRole('button', { name: 'select station 2' }));
-      expect(screen.getByText('No live data')).toBeInTheDocument();
+      expect(screen.getByText('No live data for this station')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Typical' }));
       expect(panel()).toBeInTheDocument();
@@ -284,7 +285,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Where to?' }));
       await chooseOnMap('To');
       await userEvent.click(screen.getByRole('button', { name: 'pick outside' }));
-      expect(screen.getByRole('alert')).toHaveTextContent('Pick a point inside Ljubljana');
+      expect(screen.getByRole('alert')).toHaveTextContent(OUTSIDE_NOTICE);
       expect(tripKind()).toHaveTextContent('none');
       expect(screen.getByRole('button', { name: 'pick inside' })).toBeInTheDocument();
     });
@@ -313,7 +314,7 @@ describe('App', () => {
         const drag = screen.getByRole('button', { name: 'drag start outside' });
         await userEvent.click(drag);
         expect(drag.dataset.accepted).toBe('false');
-        expect(screen.getByRole('alert')).toHaveTextContent('Pick a point inside Ljubljana');
+        expect(screen.getByRole('alert')).toHaveTextContent(OUTSIDE_NOTICE);
         expect(startAt()).toHaveTextContent('14.5058,46.0569');
       });
 
@@ -363,7 +364,7 @@ describe('App', () => {
       fireEvent.change(within(picker()).getByRole('slider', { name: 'Time of day' }), { target: { value: '72' } });
       expect(within(picker()).getByText('Leave at Monday, 6:00 PM')).toBeInTheDocument();
       expect(await screen.findByText(/^Today · 6:00 PM/)).toBeInTheDocument();
-      expect(screen.queryByText('This time has already passed.')).not.toBeInTheDocument();
+      expect(screen.queryByText('This time has already passed. Pick a later time or another day.')).not.toBeInTheDocument();
 
       await userEvent.click(within(picker()).getByRole('button', { name: 'Wednesday' }));
       expect(within(picker()).getByText('Leave at Wednesday, 6:00 PM')).toBeInTheDocument();
@@ -374,7 +375,7 @@ describe('App', () => {
 
       fireEvent.change(within(picker()).getByRole('slider', { name: 'Time of day' }), { target: { value: '4' } });
       await userEvent.click(within(picker()).getByRole('button', { name: 'Monday' }));
-      expect(await screen.findByText('This time has already passed.')).toBeInTheDocument();
+      expect(await screen.findByText('This time has already passed. Pick a later time or another day.')).toBeInTheDocument();
     });
 
     it('Close trip brings the availability panel back', async () => {
@@ -396,7 +397,7 @@ describe('App', () => {
       renderApp(routes);
       await waitReady();
       await planTrip();
-      expect(await screen.findByText("Couldn't load data.")).toBeInTheDocument();
+      expect(await screen.findByText("Couldn't load availability.")).toBeInTheDocument();
       routes['sun.json'] = makeProfile('sun');
       await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
       expect(await screen.findByText('Walking is faster')).toBeInTheDocument();
@@ -482,7 +483,7 @@ describe('App', () => {
         act(() => vi.advanceTimersByTime(2000));
         fireEvent.click(outside); // the same text again
         act(() => vi.advanceTimersByTime(2000)); // 4 s after the first, 2 s after the second
-        expect(screen.getByRole('alert')).toHaveTextContent('Pick a point inside Ljubljana');
+        expect(screen.getByRole('alert')).toHaveTextContent(OUTSIDE_NOTICE);
         act(() => vi.advanceTimersByTime(1000));
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       } finally {

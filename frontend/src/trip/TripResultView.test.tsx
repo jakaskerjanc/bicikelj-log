@@ -74,9 +74,9 @@ describe('TripResultView', () => {
 
   it('says which end has no station nearby', () => {
     const { rerender } = render(<TripResultView state={ready({ kind: 'no-station', end: 'start' })} inputs={INPUTS} now={NOW} />);
-    expect(screen.getByText('No station within 1 km of the start')).toBeInTheDocument();
+    expect(screen.getByText('No station within 1 km of the start. Pick a point closer to a station.')).toBeInTheDocument();
     rerender(<TripResultView state={ready({ kind: 'no-station', end: 'end' })} inputs={INPUTS} now={NOW} />);
-    expect(screen.getByText('No station within 1 km of the end')).toBeInTheDocument();
+    expect(screen.getByText('No station within 1 km of the destination. Pick a point closer to a station.')).toBeInTheDocument();
   });
 
   it('walk result says walking is faster and has one row', () => {
@@ -122,6 +122,13 @@ describe('TripResultView', () => {
     expect(screen.getByText('Free dock unlikely · 1 in 10')).toBeInTheDocument();
   });
 
+  it('rounds the count down so it agrees with the word', () => {
+    const result = bike({ pickup: odds(0, 0.86), dropoff: odds(1, 0.9) });
+    render(<TripResultView state={ready(result)} inputs={INPUTS} now={NOW} />);
+    expect(screen.getByText('Bike possible · 8 in 10')).toBeInTheDocument();
+    expect(screen.getByText('Free dock likely · 9 in 10')).toBeInTheDocument();
+  });
+
   it('copes with a missing chance', () => {
     render(<TripResultView state={ready(bike({ pickup: odds(0, null, false) }))} inputs={INPUTS} now={NOW} />);
     expect(screen.getByText('Bike chance unknown')).toHaveClass('warn');
@@ -156,19 +163,19 @@ describe('TripResultView', () => {
 
     it('is noted on a bike result, and the plan is still shown', () => {
       render(<TripResultView state={ready(bike())} inputs={INPUTS} now={LATER} />);
-      expect(screen.getByText('This time has already passed.')).toHaveClass('warn');
+      expect(screen.getByText('This time has already passed. Pick a later time or another day.')).toHaveClass('warn');
       expect(screen.getAllByRole('listitem')).toHaveLength(3);
     });
 
     it('is noted on a walk result', () => {
       render(<TripResultView state={ready(walk)} inputs={INPUTS} now={LATER} />);
-      expect(screen.getByText('This time has already passed.')).toBeInTheDocument();
+      expect(screen.getByText('This time has already passed. Pick a later time or another day.')).toBeInTheDocument();
       expect(screen.getAllByRole('listitem')).toHaveLength(1);
     });
 
     it('is not noted for a time that is still ahead', () => {
       render(<TripResultView state={ready(bike())} inputs={INPUTS} now={NOW} />);
-      expect(screen.queryByText('This time has already passed.')).not.toBeInTheDocument();
+      expect(screen.queryByText('This time has already passed. Pick a later time or another day.')).not.toBeInTheDocument();
     });
   });
 

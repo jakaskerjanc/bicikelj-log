@@ -9,7 +9,7 @@ import { useTypical } from './data/useTypical';
 import { StationMap, type EndpointRole } from './map/StationMap';
 import { BottomSheet } from './station/BottomSheet';
 import { StationDetail } from './station/StationDetail';
-import { insideLjubljana } from './trip/boundary';
+import { OUTSIDE_NOTICE, insideLjubljana } from './trip/boundary';
 import { dayName, nowInLjubljana } from './data/slots';
 import { formatClock, ljubljanaInstant, tripWhen, weekdayOf } from './trip/time';
 import { TripResultView } from './trip/TripResultView';
@@ -139,7 +139,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   const placeOnMap = useCallback(
     (role: EndpointRole, at: LngLat): boolean => {
       if (!insideLjubljana(at)) {
-        showNotice('Pick a point inside Ljubljana');
+        showNotice(OUTSIDE_NOTICE);
         return false;
       }
       setTripChoice((prev) => ({ ...prev, [role]: { name: 'Point on map', detail: '', at } }));
@@ -216,7 +216,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   // A failed background prefetch would otherwise leave "Planning…" up forever.
   const tripBody = !planning ? null : allStatus === 'error' ? (
     <div className="trip-status">
-      <p>Couldn&apos;t load data.</p>
+      <p>Couldn&apos;t load availability.</p>
       <button type="button" className="trip-retry" onClick={retry}>
         Retry
       </button>

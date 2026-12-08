@@ -82,7 +82,7 @@ export function TripSearch({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Swap"
+          aria-label="Swap start and destination"
           title="Swap start and destination"
           onClick={() => onInputs((prev) => ({ ...prev, from: prev.to, to: prev.from }))}
         >
@@ -103,11 +103,11 @@ export function TripSearch({
       </div>
       {pickTarget && (
         <p className="trip-hint" role="status">
-          {pickTarget === 'from' ? 'Tap the map to set the start' : 'Tap the map to set the destination'}
+          {`${collapsible ? 'Tap' : 'Click'} the map to set the ${pickTarget === 'from' ? 'start' : 'destination'}`}
         </p>
       )}
       <div className="trip-row">
-        <div className="segmented" role="group" aria-label="Time is for">
+        <div className="segmented" role="group" aria-label="Trip time">
           {TIME_MODES.map((m) => (
             <button
               key={m.mode}
@@ -119,7 +119,7 @@ export function TripSearch({
             </button>
           ))}
         </div>
-        <div className="segmented" role="group" aria-label="Risk of a bad station">
+        <div className="segmented" role="group" aria-label="Station choice">
           {RISKS.map((r) => (
             <button
               key={r.risk}

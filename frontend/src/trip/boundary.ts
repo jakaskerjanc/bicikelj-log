@@ -6,6 +6,9 @@ import type { LngLat } from './types';
 /** OSM relation 1675898 (Mestna občina Ljubljana), simplified by Nominatim. */
 export const LJUBLJANA_BOUNDARY = boundary as Feature<Polygon | MultiPolygon>;
 
+/** Shown when a chosen point (map click, drag or search result) falls outside the city. */
+export const OUTSIDE_NOTICE = "That's outside Ljubljana. Pick a point inside the city.";
+
 export const LJUBLJANA_CENTER: LngLat = { lon: 14.5058, lat: 46.0569 };
 
 /** [minLon, minLat, maxLon, maxLat] */

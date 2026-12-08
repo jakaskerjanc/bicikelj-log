@@ -18,7 +18,17 @@
 }
 
 * {
+  box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+input {
+  caret-color: var(--accent);
 }
 
 :focus-visible {
@@ -31,10 +41,6 @@
 .panel-status-end,
 .trip-header {
   font-variant-numeric: tabular-nums;
-}
-
-* {
-  box-sizing: border-box;
 }
 
 html,
@@ -240,14 +246,21 @@ body,
 
 .time-slider .ticks {
   position: absolute;
+  pointer-events: none;
   left: 0;
   right: 0;
   bottom: 0;
 }
 
 .panel-status {
+  flex-wrap: wrap;
+  row-gap: 4px;
   min-height: 22px;
   font-size: 14px;
+}
+
+.when {
+  white-space: nowrap;
 }
 
 .muted {
@@ -261,13 +274,19 @@ body,
 }
 
 .error button {
+  position: relative;
   padding: 2px 10px;
+  white-space: nowrap;
   border: 1px solid currentColor;
   border-radius: 999px;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+.error button:hover {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .skeleton {
@@ -344,7 +363,7 @@ body,
 }
 
 .bar-hit:focus-visible .bar-slot {
-  fill: rgb(26 115 232 / 0.3);
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .day-chart .ticks {
@@ -422,9 +441,7 @@ body,
   }
 
   .panel {
-    position: static;
     order: 3;
-    width: auto;
     border-radius: 0;
     box-shadow: 0 -1px 0 var(--line);
     padding-bottom: calc(10px + env(safe-area-inset-bottom));
@@ -432,6 +449,12 @@ body,
 
   .panel-row {
     flex-wrap: wrap;
+  }
+
+  /* The slider takes taps over 44 px but its track is drawn in the middle: the ticks tuck under the lower
+     part of that strip so they sit as close to the track as on desktop. */
+  .time-slider {
+    padding-bottom: 12px;
   }
 
   .time-slider input {
@@ -447,7 +470,8 @@ body,
   }
 
   .segmented button::after,
-  .chip::after {
+  .chip::after,
+  .error button::after {
     content: '';
     position: absolute;
     inset: -6px 0;
@@ -455,6 +479,10 @@ body,
 
   .chip::after {
     inset: -6px;
+  }
+
+  .error button::after {
+    inset: -11px -4px;
   }
 
   .panel {
@@ -533,6 +561,8 @@ body,
   left: 50%;
   bottom: 24px;
   z-index: 5;
+  /* Without this, left: 50% would cap the toast at half the screen and wrap short messages on phones. */
+  width: max-content;
   max-width: calc(100% - 32px);
   padding: 10px 16px;
   transform: translateX(-50%);
@@ -706,6 +736,10 @@ body,
   cursor: pointer;
 }
 
+.trip-retry:hover {
+  background: var(--accent-soft);
+}
+
 .trip-header {
   margin: 0 0 4px;
   font-size: 16px;
@@ -718,10 +752,6 @@ body,
 .trip-note {
   margin: 0 0 4px;
   font-size: 13px;
-}
-
-.trip-note.muted {
-  color: var(--muted);
 }
 
 .trip-legs {
@@ -764,17 +794,14 @@ body,
   color: var(--danger);
 }
 
-.trip-chance.warn::before {
-  content: '! ';
+.trip-chance .icon {
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 
 @media (max-width: 639px) {
   .toast {
     bottom: 220px; /* clear of the docked panel or trip result */
-  }
-
-  .trip-pill {
-    min-height: 44px;
   }
 
   .trip-input {
@@ -828,7 +855,8 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .view-toggle button[aria-pressed='true'] .live-dot {
+  .view-toggle button[aria-pressed='true'] .live-dot,
+  .skeleton {
     animation: none;
   }
 }

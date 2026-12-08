@@ -1,3 +1,4 @@
+import { OUTSIDE_NOTICE } from './boundary';
 import { useState } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -150,17 +151,17 @@ describe('TripSearch', () => {
 
   it('shows a hint while picking', () => {
     setup({ pickTarget: 'from' });
-    expect(screen.getByText('Tap the map to set the start')).toBeInTheDocument();
+    expect(screen.getByText('Click the map to set the start')).toBeInTheDocument();
   });
 
   it('hints at the destination when picking To, and nothing otherwise', () => {
     setup({ pickTarget: 'to' });
-    expect(screen.getByText('Tap the map to set the destination')).toBeInTheDocument();
+    expect(screen.getByText('Click the map to set the destination')).toBeInTheDocument();
   });
 
   it('shows no hint when not picking', () => {
     setup();
-    expect(screen.queryByText(/Tap the map/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/the map to set/)).not.toBeInTheDocument();
   });
 
   it('searches once, after a 400 ms pause and from 3 characters', async () => {
@@ -228,7 +229,7 @@ describe('TripSearch', () => {
     const { user } = setup();
     await user.type(screen.getByRole('textbox', { name: 'To' }), 'kolodvor');
     await vi.advanceTimersByTimeAsync(400);
-    expect(await screen.findByText('Search unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('Address search failed. Station names still work.')).toBeInTheDocument();
   });
 
   it('does not report an aborted search as unavailable when the user returns to its query', async () => {
@@ -241,7 +242,7 @@ describe('TripSearch', () => {
     await act(() => vi.advanceTimersByTimeAsync(0)); // let any rejection and its state update land
     await user.type(to, '{Backspace}'); // back to the aborted query
     await act(() => vi.advanceTimersByTimeAsync(0)); // let any rejection and its state update land
-    expect(screen.queryByText('Search unavailable')).not.toBeInTheDocument();
+    expect(screen.queryByText('Address search failed. Station names still work.')).not.toBeInTheDocument();
   });
 
   it('rejects a chosen station outside Ljubljana with a notice', async () => {
@@ -249,7 +250,7 @@ describe('TripSearch', () => {
     const { props, user } = setup({ stations: [kranj] });
     await user.type(screen.getByRole('textbox', { name: 'To' }), 'kranj');
     await user.click(screen.getByRole('option', { name: /Kranj Glavni Trg/ }));
-    expect(props.onNotice).toHaveBeenCalledWith('Pick a point inside Ljubljana');
+    expect(props.onNotice).toHaveBeenCalledWith(OUTSIDE_NOTICE);
     expect(props.onInputs).not.toHaveBeenCalled();
   });
 
@@ -266,19 +267,37 @@ describe('TripSearch', () => {
     const { props, user } = setup();
     await user.click(screen.getByRole('textbox', { name: 'From' }));
     await user.click(screen.getByRole('option', { name: 'My location' }));
-    expect(props.onNotice).toHaveBeenCalledWith('Pick a point inside Ljubljana');
+    expect(props.onNotice).toHaveBeenCalledWith("You're outside Ljubljana. Choose a start on the map.");
     expect(props.onInputs).not.toHaveBeenCalled();
   });
 
-  it('My location failure shows a notice', async () => {
+  it.each([
+    ['access is denied', { code: 1 }, 'Location access is off. Allow it, or choose on map.'],
+    ['the fix fails', { code: 2 }, "Couldn't get your location. Try again, or choose on map."],
+  ])('My location failure says what to do when %s', async (_case, error, notice) => {
     vi.stubGlobal('navigator', {
-      geolocation: { getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => fail({} as GeolocationPositionError) },
+      geolocation: {
+        getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => fail(error as GeolocationPositionError),
+      },
     });
     const { props, user } = setup();
     await user.click(screen.getByRole('textbox', { name: 'From' }));
     await user.click(screen.getByRole('option', { name: 'My location' }));
-    expect(props.onNotice).toHaveBeenCalledWith("Couldn't get your location");
+    expect(props.onNotice).toHaveBeenCalledWith(notice);
     expect(props.onInputs).not.toHaveBeenCalled();
+  });
+
+  it('My location without geolocation support points to the map', async () => {
+    vi.stubGlobal('navigator', {});
+    const { props, user } = setup();
+    await user.click(screen.getByRole('textbox', { name: 'From' }));
+    await user.click(screen.getByRole('option', { name: 'My location' }));
+    expect(props.onNotice).toHaveBeenCalledWith("This browser can't share your location. Choose on map instead.");
+  });
+
+  it('words the map-pick hint for the pointer: Tap on phones', () => {
+    setup({ collapsible: true, open: true, pickTarget: 'to' });
+    expect(screen.getByText('Tap the map to set the destination')).toBeInTheDocument();
   });
 
   it('clearing the field clears the place', async () => {
@@ -307,7 +326,7 @@ describe('TripSearch', () => {
     const from = place('A');
     const to = place('B');
     const { props, user } = setup({ inputs: { ...EMPTY, from, to } });
-    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    await user.click(screen.getByRole('button', { name: 'Swap start and destination' }));
     expect(applied(props)).toEqual({ ...EMPTY, from: to, to: from });
   });
 

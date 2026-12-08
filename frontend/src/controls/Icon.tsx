@@ -3,11 +3,17 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   swap: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4',
   help: 'M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2',
+  alert: 'M12 7.5v5.5',
 } as const;
 
+/** Icons drawn inside a ring, with a dot below their stroke (the question mark's and the exclamation mark's). */
+const RINGED: Partial<Record<keyof typeof PATHS, number>> = { help: 18, alert: 16.5 };
+
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS; size?: number }) {
+  const dotY = RINGED[name];
   return (
     <svg
+      className="icon"
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -18,9 +24,9 @@ export function Icon({ name, size = 20 }: { name: keyof typeof PATHS; size?: num
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {name === 'help' && <circle cx="12" cy="12" r="9.5" />}
+      {dotY !== undefined && <circle cx="12" cy="12" r="9.5" />}
       <path d={PATHS[name]} />
-      {name === 'help' && <circle cx="12" cy="18" r="0.6" fill="currentColor" />}
+      {dotY !== undefined && <circle cx="12" cy={dotY} r="0.6" fill="currentColor" />}
     </svg>
   );
 }

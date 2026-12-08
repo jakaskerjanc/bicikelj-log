@@ -384,7 +384,7 @@ export function StationMap({
       <div className="map" ref={containerRef} />
       {failed && (
         <div className="map-failed" role="alert">
-          Map failed to load
+          Couldn&apos;t load the map. Reload the page to try again.
         </div>
       )}
       {popupNode && popup ? createPortal(popup, popupNode) : null}

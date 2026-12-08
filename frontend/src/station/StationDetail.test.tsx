@@ -34,7 +34,7 @@ describe('StationDetail', () => {
   it('station missing from profile shows no data', () => {
     const profile = makeProfile('mon', { stations: {} });
     render(<StationDetail station={station} profile={profile} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} />);
-    expect(screen.getByText('No data for this time')).toBeInTheDocument();
+    expect(screen.getByText('No typical data for this time')).toBeInTheDocument();
     expect(bars()).toHaveLength(96);
   });
 
@@ -53,7 +53,7 @@ describe('StationDetail', () => {
 
   it('live mode: a station missing from the feed says No live data', () => {
     render(<StationDetail station={station} profile={makeProfile('mon')} slot={36} mode="bikes" compact={false} onSlot={vi.fn()} live={null} />);
-    expect(screen.getByText('No live data')).toBeInTheDocument();
+    expect(screen.getByText('No live data for this station')).toBeInTheDocument();
   });
 });
 

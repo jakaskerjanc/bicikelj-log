@@ -15,7 +15,7 @@ interface Props {
 }
 
 function LiveLine({ live }: { live: LiveStation | null }) {
-  if (!live) return <p>No live data</p>;
+  if (!live) return <p>No live data for this station</p>;
   const closed = !live.renting && !live.returning ? 'closed' : !live.renting ? 'not renting' : !live.returning ? 'not taking returns' : null;
   return (
     <p>
@@ -36,7 +36,7 @@ export function StationDetail({ station, profile, slot, mode, compact, onSlot, l
       <h2>{titleCase(station.name)}</h2>
       {live !== undefined && <LiveLine live={live} />}
       {count === null || p === null ? (
-        <p>No data for this time</p>
+        <p>No typical data for this time</p>
       ) : (
         <p>
           Typically <strong>{Math.round(count)}</strong> {bikes ? 'bikes' : 'free docks'} ·{' '}
