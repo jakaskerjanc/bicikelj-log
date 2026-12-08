@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from enum import StrEnum
+from functools import cache
 
 import holidays
 
@@ -21,6 +22,7 @@ WEEKDAY_TYPES = DAY_TYPES[:5]
 _SI_HOLIDAYS = holidays.country_holidays("SI")
 
 
+@cache
 def day_type(day: date) -> DayType:
     if day in _SI_HOLIDAYS:
         return DayType.HOLIDAY

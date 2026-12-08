@@ -25,6 +25,7 @@ class RunStats:
     stations: int = 0
     rows_read: int = 0
     bad_lines: int = 0
+    dead_polls: int = 0  # 0 bikes and 0 docks while renting: dropped as a dead sensor
     duration_ms: int = 0
 
 
@@ -66,6 +67,7 @@ def run(raw: BlobStore, public: PublicStore, *, now: datetime) -> int:
     except Exception as e:  # noqa: BLE001 - top-level guard; old public files stay live
         error = str(e)
     stats.rows_read, stats.bad_lines = accumulator.rows_read, accumulator.bad_lines
+    stats.dead_polls = accumulator.dead_polls
     stats.duration_ms = round((time.monotonic() - start) * 1000)
     _log_run(now, stats, error)
     return 0 if error is None else 1

@@ -1,7 +1,11 @@
 # BicikeLJ Typical Availability — Design (Step 2)
 
 Date: 2026-09-23
-Status: Approved design (pending written-spec review)
+Status: Approved design (pending written-spec review). The statistics were revised on
+2026-12-08 after the data and methodology review
+(`docs/research/2026-12-08-data-and-methodology-review.md`); see
+`2026-12-08-availability-accuracy-design.md` for what changed. The numbers below
+describe the original recipe.
 
 ## Goal
 
@@ -30,10 +34,11 @@ sensible results with only ~1 week of history and improve as data accumulates.
   weeks" ([Maps 101](https://blog.google/products-and-platforms/products/maps/google-maps-101-how-ai-helps-predict-traffic-and-determine-routes/)).
   Popular Times uses the last 4–6 weeks and hides results when data is too
   sparse ([Popular times](https://blog.google/products/maps/maps101-popular-times-and-live-busyness-information/)).
-- For 12–24 h horizons on bike-share data, a historical day/hour average
-  ("seasonal naive") matches ARIMA, deep learning and foundation models
-  ([benchmark](https://arxiv.org/html/2504.03725)). A well-built average is the
-  right tool; ML is not needed.
+- For 12–24 h horizons on bike-share *flow* data (NYC), foundation models converge
+  to a seasonal-naive average at 24 h; on Vienna *station availability* the
+  historical average is clearly worse (RMSE 7.04 vs 5.67 for TimeGPT at 24 h)
+  ([benchmark](https://arxiv.org/html/2504.03725); corrected 2026-12, review §3.12).
+  A well-built average is still the practical tool for a "typical" view.
 - Backtest on our 11 days (MAE, bikes per station-slot, predicting each day from
   earlier days): same-weekday-only 3.71–4.38; weekday/weekend pooled 3.38–4.02;
   shrinkage blend (below) 3.53–4.05. Pooling wins with little data; the blend
@@ -103,7 +108,8 @@ backtested; leave-one-type-out is not an improvement to make silently.
 
 `days_used` for a profile = Σ w over the days of that type in the window that
 have any usable data (not per slot; a day with no data at all, e.g. a logger
-outage, adds nothing). It grows ~1/week and saturates near 4.3 at 8 weeks.
+outage, adds nothing). It grows ~1/week and, with the 21-day half-life, reached
+3.2–4.0 at 8 weeks (corrected 2026-12; about 2.3–3.0 with the 14-day half-life).
 
 `days_used` is system-wide: a day counts if *any* station reported. A newly
 added station therefore inherits the system's `days_used` and is not flagged as
