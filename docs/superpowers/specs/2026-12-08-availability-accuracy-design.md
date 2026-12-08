@@ -146,3 +146,25 @@ and bridge days (a Monday before a Tuesday holiday or a Friday after a Thursday 
 - **Compatibility:** all fields are additive. The current frontend ignores them; the new frontend
   treats each as optional (old JSON: no range line, no confidence flag) and drops a malformed
   spread series instead of failing the day.
+
+### 5b. Backtest CLI and results
+
+`python -m bicikelj_log.backtest` (README, "Backtest") replays the job leave-future-out with the
+production functions and compares it with the 2026-09 recipe (`legacy`, which reproduces the
+review's "PROD" numbers exactly) and baselines. Results on the 2026-12-08 download
+(Δ vs legacy, paired by day; SE ≈ 0.7–0.8 % for MAE):
+
+| Window | Method | Bikes MAE | Δ | Empty Brier | Δ | Full Brier | Δ |
+|---|---|---|---|---|---|---|---|
+| 17 Nov–7 Dec (21 d) | legacy | 4.301 | | 0.0503 | | 0.0398 | |
+| | **production** | **4.191** | **−2.6 %** (15/21 days better) | **0.0450** | **−10.5 %** | **0.0375** | **−5.9 %** |
+| | production before calibration | 4.191 | −2.6 % | 0.0476 | −5.3 % | 0.0382 | −4.1 % |
+| 27 Oct–16 Nov (19 d) | legacy | 4.359 | | 0.0619 | | 0.0443 | |
+| | **production** | **4.270** | **−2.0 %** (14/19) | **0.0551** | **−11.0 %** | **0.0389** | **−12.2 %** |
+| | production before calibration | 4.270 | −2.0 % | 0.0586 | −5.3 % | 0.0413 | −6.7 % |
+
+After calibration, cells published in the 0.3–0.6 band were empty 39.0 % of the time (mean
+published 0.393) in the Dec window, against 21 % before. In the Oct–Nov window the map still
+lagged the falling emptiness (published 0.407, observed 0.332), because a trailing 21-day fit
+trails a trend. The
+nowcast (§3) is not scored by the CLI; the review's §4.6 numbers are the evidence for it.
