@@ -22,6 +22,10 @@ HALF_LIFE_DAYS = 14
 # each night (empirical Bayes, see empirical_k); K_FALLBACK is used when there is too little data.
 K_FALLBACK = 8.0
 K_MIN, K_MAX = 2.0, 1000.0
+# Per-station K: share of a station's own between-day-type variance (τ²) in its K; the rest is the
+# system's τ² for the same group (weekday or weekend). Tuned in the backtest, see
+# docs/superpowers/specs/2026-12-09-per-station-k-design.md.
+STATION_K_WEIGHT = 0.5
 # Calibration (review §3.2): refit every night on the previous CAL_DAYS days' outcomes.
 CAL_DAYS = 21
 CAL_BINS = 20
@@ -65,6 +69,9 @@ class Recipe:
     window_days: int = WINDOW_DAYS
     half_life_days: float = HALF_LIFE_DAYS
     k: float | None = None  # None: empirical Bayes per field, K_FALLBACK without enough data
+    # Empirical-Bayes K per station and group, with this share of the station's own τ² (None: one K
+    # for every station). Ignored when k is fixed.
+    station_k_weight: float | None = STATION_K_WEIGHT
     smooth_probabilities: bool = True  # [1, 2, 1] over neighbouring slots
     calibrate: bool = True  # map p_empty / p_full to observed frequencies (build_calibrated)
     special_days: bool = True  # leave daytypes.special_day() dates out of training
@@ -73,6 +80,8 @@ class Recipe:
 PRODUCTION = Recipe()
 # The recipe published until 2026-12 (spec 2026-09-23), kept for the backtest and the golden test.
 LEGACY = Recipe(half_life_days=21, k=2.0, smooth_probabilities=False, calibrate=False, special_days=False)
+# The recipe published from 2026-12-08 to 2026-12-09: one K for every station.
+GLOBAL_K = Recipe(station_k_weight=None)
 
 
 def local_slot(ts: int) -> tuple[date, int]:
@@ -174,14 +183,14 @@ def smooth_121(values: list[float | None]) -> list[float | None]:
     return out
 
 
-def empirical_k(samples: Mapping[tuple[str, int, str], list[SlotValues]]) -> dict[str, float] | None:
-    """Empirical-Bayes K = σ² / τ² per field over the Mon–Fri day types (review §3.1, eb_K()).
+def _variance_parts(samples: Mapping[tuple[str, int, str], list[SlotValues]]) -> dict[str, tuple[float, float]] | None:
+    """Per field (σ², τ²): σ² is the mean within-type day-to-day variance; τ² is the variance of the type
+    means across types, minus the part of it that is just σ² / n̄ noise (can be negative). None when
+    there is too little data for any field.
 
-    samples[(station, slot, weekday type)] = that cell's daily values in the window (unweighted).
-    σ² is the mean within-type day-to-day variance; τ² is the variance of the type means across the
-    five weekdays, minus the part of it that is just σ² / n̄ noise. None when there is too little data.
+    samples[(station, slot, day type)] = that cell's daily values (unweighted).
     """
-    ks: dict[str, float] = {}
+    parts: dict[str, tuple[float, float]] = {}
     for f, field in enumerate(FIELDS):
         var_sum, var_n, count_sum, count_n = 0.0, 0, 0, 0
         cell_means: dict[tuple[str, int], list[float]] = {}
@@ -205,9 +214,53 @@ def empirical_k(samples: Mapping[tuple[str, int, str], list[SlotValues]]) -> dic
         if var_n == 0 or not between:
             return None
         sigma2 = var_sum / var_n
-        tau2 = max(sum(between) / len(between) - sigma2 / (count_sum / count_n), 1e-9)
-        ks[field] = min(K_MAX, max(K_MIN, sigma2 / tau2))
-    return ks
+        parts[field] = (sigma2, sum(between) / len(between) - sigma2 / (count_sum / count_n))
+    return parts
+
+
+def _k(sigma2: float, tau2: float) -> float:
+    return min(K_MAX, max(K_MIN, sigma2 / max(tau2, 1e-9)))
+
+
+def empirical_k(samples: Mapping[tuple[str, int, str], list[SlotValues]]) -> dict[str, float] | None:
+    """Empirical-Bayes K = σ² / τ² per field over the samples' day types (review §3.1, eb_K()).
+
+    samples[(station, slot, day type)] = that cell's daily values in the window (unweighted).
+    σ² is the mean within-type day-to-day variance; τ² is the variance of the type means across the
+    day types, minus the part of it that is just σ² / n̄ noise. None when there is too little data.
+    """
+    parts = _variance_parts(samples)
+    return None if parts is None else {f: _k(sigma2, tau2) for f, (sigma2, tau2) in parts.items()}
+
+
+def station_k(
+    samples_by_group: Mapping[str, Mapping[tuple[str, int, str], list[SlotValues]]],
+    own_weight: float, fallback: Mapping[str, float],
+) -> dict[str, dict[str, dict[str, float]]]:
+    """K per station, group ("weekday" / "weekend") and field: σ²_station / τ̂², where
+    τ̂² = own_weight · τ²_station + (1 − own_weight) · τ²_system (the system's, clipped at 0, for the same
+    group). A station whose day types differ for real gets a small K and keeps its own day-type shapes;
+    one whose day types differ only by noise stays pooled. Without enough data: the system's K for the
+    group, or `fallback` without that either.
+
+    samples_by_group[group][(station, slot, day type)] = that cell's daily values in the window.
+    """
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    for group, samples in samples_by_group.items():
+        system = _variance_parts(samples)
+        system_k = fallback if system is None else {f: _k(s2, t2) for f, (s2, t2) in system.items()}
+        by_station: dict[str, dict[tuple[str, int, str], list[SlotValues]]] = {}
+        for key, values in samples.items():
+            by_station.setdefault(key[0], {})[key] = values
+        for sid, own_samples in by_station.items():
+            own = _variance_parts(own_samples) if system is not None else None
+            if own is None:
+                ks = dict(system_k)
+            else:
+                ks = {f: _k(sigma2, own_weight * tau2 + (1 - own_weight) * max(system[f][1], 0.0))
+                      for f, (sigma2, tau2) in own.items()}
+            out.setdefault(sid, {})[group] = ks
+    return out
 
 
 @dataclass
@@ -280,7 +333,10 @@ class ProfileSet(dict[str, Profile]):
 
     def __init__(self, profiles: Mapping[str, Profile], *, k: Mapping[str, float]) -> None:
         super().__init__(profiles)
-        self.k = dict(k)  # shrinkage K per field
+        self.k = dict(k)  # shrinkage K per field: the system's, from Mon–Fri (and every holiday's K)
+        # station -> group ("weekday" / "weekend") -> field -> K, when the recipe estimates K per station
+        self.station_k: dict[str, dict[str, dict[str, float]]] = {}
+        self.station_k_weight: float | None = None  # the recipe's, when station_k was estimated
         self.calibration: dict[str, Calibration | None] = {"p_empty": None, "p_full": None}
         self.calibration_days: list[date] = []  # days whose outcomes the calibration was fitted on
         self.nowcast: dict | None = None  # see fit_nowcast
@@ -326,7 +382,8 @@ def build_profiles(
     wanted = DAY_TYPES if only is None else {only, DayType.SUN} if only == DayType.HOLIDAY else {only}
     by_type: dict[tuple[str, str, int], _WeightedSum] = {}
     by_group: dict[tuple[str, str, int], _WeightedSum] = {}
-    weekday_samples: dict[tuple[str, int, str], list[SlotValues]] = {}
+    # (station, slot, day type) -> daily values, per group, for the empirical-Bayes K (holidays: too few)
+    k_samples: dict[str, dict[tuple[str, int, str], list[SlotValues]]] = {"weekday": {}, "weekend": {}}
     group_samples: dict[tuple[str, str, int], list[tuple[float, float, float]]] = {}  # (w, bikes, docks)
     days_seen: set[date] = set()  # days with data; see days_used below
     station_days: dict[str, set[date]] = {}
@@ -338,8 +395,8 @@ def build_profiles(
         dt, w = info
         by_type.setdefault((sid, dt, slot), _WeightedSum()).add(w, v)
         by_group.setdefault((sid, _prior_group(dt), slot), _WeightedSum()).add(w, v)
-        if recipe.k is None and dt in WEEKDAY_TYPES:
-            weekday_samples.setdefault((sid, slot, dt), []).append(v)
+        if recipe.k is None and dt != DayType.HOLIDAY:
+            k_samples[_prior_group(dt)].setdefault((sid, slot, dt), []).append(v)
         if only is None:
             group_samples.setdefault((sid, _prior_group(dt), slot), []).append((w, v.bikes, v.docks))
         days_seen.add(day)
@@ -348,7 +405,7 @@ def build_profiles(
     if recipe.k is not None:
         k = dict.fromkeys(FIELDS, recipe.k)
     else:
-        k = empirical_k(weekday_samples) or dict.fromkeys(FIELDS, K_FALLBACK)
+        k = empirical_k(k_samples["weekday"]) or dict.fromkeys(FIELDS, K_FALLBACK)
 
     # Σ w over the window's days of each type that have data (spec: days_used).
     # A day with no usable poll at all (logger outage) adds no evidence, so it
@@ -359,6 +416,9 @@ def build_profiles(
         days_used[dt] += w
 
     profiles = ProfileSet({dt: Profile(days_used=days_used[dt], stations={}) for dt in DAY_TYPES}, k=k)
+    if recipe.k is None and recipe.station_k_weight is not None:
+        profiles.station_k = station_k(k_samples, recipe.station_k_weight, k)
+        profiles.station_k_weight = recipe.station_k_weight
     profiles.days_used = sum(days_used.values())
     profiles.station_days_used = {sid: sum(window[d][1] for d in ds) for sid, ds in station_days.items()}
     quantiles: dict[tuple[str, str, int], tuple[float, float, float, float] | None] = {}
@@ -368,6 +428,9 @@ def build_profiles(
             if dt not in wanted:
                 continue
             out = {f: [None] * SLOTS_PER_DAY for f in FIELDS}
+            # Holidays are shrunk toward Sunday with the system K: their difference from Sunday is not
+            # part of any per-station estimate.
+            kk = k if dt == DayType.HOLIDAY else profiles.station_k.get(sid, {}).get(_prior_group(dt), k)
             for slot in range(SLOTS_PER_DAY):
                 own_sum = by_type.get((sid, dt, slot), empty)
                 own_mean = own_sum.mean()
@@ -377,7 +440,7 @@ def build_profiles(
                         prior = profiles[DayType.SUN].stations[sid][f][slot]
                     else:
                         prior = getattr(group_mean, f, None)
-                    out[f][slot] = shrink(own_sum.total_weight, getattr(own_mean, f, None), prior, k[f])
+                    out[f][slot] = shrink(own_sum.total_weight, getattr(own_mean, f, None), prior, kk[f])
             if only is None:
                 _add_spread(out, sid, _prior_group(dt), group_samples, by_group, quantiles)
             profiles[dt].stations[sid] = out
@@ -571,6 +634,8 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
         "half_life_days": HALF_LIFE_DAYS,
         "k": round(profiles.k["bikes"], 1),  # v1 readers expect one number
         "k_by_field": {f: round(profiles.k[f], 1) for f in FIELDS},
+        # Per-station K (bikes) is in each station's "k"; this is the share of its own τ² (null: none).
+        "station_k_weight": profiles.station_k_weight,
         "probability_smoothing": [1, 2, 1],
         "calibration": _calibration_meta(profiles),
         "nowcast": profiles.nowcast,
@@ -583,10 +648,15 @@ def meta_document(profiles: ProfileSet, stations: list[dict], generated_at: date
 
 
 def _station_meta(station: dict, profiles: ProfileSet) -> dict:
-    """The snapshot's station, plus its own days_used and a low-confidence flag (new or long-absent)."""
+    """The snapshot's station, plus its own days_used, a low-confidence flag (new or long-absent) and
+    its bikes K per group when K is estimated per station."""
     used = profiles.station_days_used.get(station["id"], 0.0)
     low = profiles.days_used <= 0 or used < LOW_CONFIDENCE_SHARE * profiles.days_used
-    return {**station, "days_used": round(used, 1), "low_confidence": low}
+    out = {**station, "days_used": round(used, 1), "low_confidence": low}
+    ks = profiles.station_k.get(station["id"])
+    if ks:
+        out["k"] = {group: round(by_field["bikes"], 1) for group, by_field in ks.items()}
+    return out
 
 
 def has_any_value(docs: Iterable[dict]) -> bool:

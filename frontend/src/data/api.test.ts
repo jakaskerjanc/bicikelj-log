@@ -121,6 +121,12 @@ describe('2026-12 additive fields', () => {
     expect(meta.stations[1].lowConfidence).toBeUndefined();
   });
 
+  it('ignores the per-station K and its weight (backend diagnostics, added 2026-12-09)', () => {
+    const stations = [{ ...META.stations[0], k: { weekday: 45.2, weekend: 2 } }, META.stations[1]];
+    const meta = parseMeta({ ...META, station_k_weight: 0.5, stations });
+    expect(meta.stations[0]).toEqual(parseMeta(META).stations[0]);
+  });
+
   it('keeps valid spread series and drops malformed ones', () => {
     const full = (v: number | null) => Array(96).fill(v);
     const st = { bikes: full(1), docks: full(1), p_empty: full(0), p_full: full(0), bikes_p10: full(0), bikes_p90: full(3), docks_p10: [1, 2] };

@@ -351,6 +351,7 @@ def test_fixed_k_recipe():
     daily = {("1", date(2026, 9, 21), SLOT): sv(10.0), ("1", date(2026, 9, 15), SLOT): sv(0.0)}
     p = build_profiles(daily, BUILD, Recipe(k=4.0, half_life_days=float("inf")))
     assert p.k == dict.fromkeys(FIELDS, 4.0)
+    assert p.station_k == {}  # a fixed K is the same for every station
     # Monday: own mean 10 (n = 1), weekday prior 5 -> (1*10 + 4*5) / 5
     assert p["mon"].stations["1"]["bikes"][SLOT] == pytest.approx(6.0)
 
@@ -612,3 +613,121 @@ def test_station_days_used_flags_new_and_reinstated_stations():
     assert by_id["none"] == {"id": "none", "name": "C", "lat": 0, "lon": 0, "capacity": 10,
                              "days_used": 0.0, "low_confidence": True}
     assert by_id["new"]["days_used"] == round(p.station_days_used["new"], 1)
+
+
+# ---- per-station K (spec 2026-12-09) ---------------------------------------------
+
+from bicikelj_log.typical import (  # noqa: E402
+    GLOBAL_K, K_MAX, K_MIN, STATION_K_WEIGHT, station_k,
+)
+
+
+def _weekend_samples(station_means: dict[str, tuple[float, float, float]]):
+    """samples[(sid, slot, type)]: Saturday mean, Sunday mean and noise e as values m - e, m + e, m - e, m + e."""
+    out = {}
+    for sid, (sat, sun, e) in station_means.items():
+        for slot in range(4):
+            for t, m in (("sat", sat), ("sun", sun)):
+                out[(sid, slot, t)] = [SlotValues(m + x, 20 - m - x, 0.1, 0.1) for x in (-e, e, -e, e)]
+    return out
+
+
+def test_station_k_is_sigma2_over_a_mix_of_own_and_system_tau2():
+    # A: Sat 6 / Sun 4, noise ±2 -> σ² = 16/3, τ² = 2 - (16/3)/4 = 2/3.
+    # B: Sat = Sun = 5, noise ±4 -> σ² = 64/3, τ² = -(64/3)/4 < 0.
+    # System: σ² = 40/3, τ² = 1 - (40/3)/4 < 0, clipped to 0 in the mix.
+    samples = {"weekend": _weekend_samples({"A": (6.0, 4.0, 2.0), "B": (5.0, 5.0, 4.0)})}
+    ks = station_k(samples, 0.5, dict.fromkeys(FIELDS, 8.0))
+    assert ks["A"]["weekend"]["bikes"] == pytest.approx((16 / 3) / (0.5 * 2 / 3))  # 16
+    assert ks["B"]["weekend"]["bikes"] == K_MAX  # only noise: fully pooled
+    assert set(ks["A"]) == {"weekend"}
+
+
+def test_station_k_with_full_own_weight_is_the_stations_own_empirical_k():
+    samples = _weekend_samples({"A": (6.0, 4.0, 2.0), "B": (5.0, 5.0, 4.0)})
+    ks = station_k({"weekend": samples}, 1.0, dict.fromkeys(FIELDS, 8.0))
+    own = empirical_k({key: v for key, v in samples.items() if key[0] == "A"})
+    assert ks["A"]["weekend"] == pytest.approx(own)
+    assert ks["A"]["weekend"]["bikes"] == pytest.approx(8.0)
+
+
+def test_station_k_with_no_own_weight_uses_the_system_tau2_and_own_sigma2():
+    # System τ² > 0 here: A's Sat/Sun gap (4) dominates. B's own σ² is 64/3.
+    samples = _weekend_samples({"A": (7.0, 3.0, 1.0), "B": (5.0, 5.0, 4.0)})
+    ks = station_k({"weekend": samples}, 0.0, dict.fromkeys(FIELDS, 8.0))
+    sigma2_sys = (4 / 3 + 64 / 3) / 2
+    tau2_sys = (8.0 + 0.0) / 2 - sigma2_sys / 4  # 7/6
+    assert ks["B"]["weekend"]["bikes"] == pytest.approx((64 / 3) / tau2_sys)  # about 18
+    assert ks["A"]["weekend"]["bikes"] == K_MIN  # (4/3) / τ²_sys < 2
+
+
+def test_station_k_without_enough_data_falls_back():
+    one_day = {("A", 0, "mon"): [sv(1.0)], ("A", 0, "tue"): [sv(3.0)]}  # no day-to-day variance yet
+    fallback = dict.fromkeys(FIELDS, 8.0)
+    ks = station_k({"weekday": one_day, "weekend": _weekend_samples({"A": (6.0, 4.0, 2.0)})}, 0.5, fallback)
+    assert ks["A"]["weekday"] == fallback
+    assert ks["A"]["weekend"]["bikes"] == pytest.approx((16 / 3) / (2 / 3))  # alone, A is the system
+
+
+FLAT = [f"B{i}" for i in range(9)]
+
+
+def _two_weekend_stations(build: date) -> DailySlots:
+    """Eight weekends before `build`: A empties on Sundays (Sat 10, Sun 0, ±1); stations B0..B8 average
+    5 on both days, ±4 from day to day (Saturday and Sunday of a weekend on opposite sides)."""
+    daily: DailySlots = {}
+    for back in range(1, 57):
+        day = build - timedelta(days=back)
+        if day.weekday() < 5:
+            continue
+        e = 1.0 if back % 2 else -1.0
+        for slot in range(SLOT, SLOT + 4):
+            daily[("A", day, slot)] = sv((10.0 if day.weekday() == 5 else 0.0) + e)
+            for sid in FLAT:
+                daily[(sid, day, slot)] = sv(5.0 + 4 * e)
+    return daily
+
+
+def test_station_with_a_real_sunday_difference_keeps_it():
+    build = date(2026, 9, 22)
+    daily = _two_weekend_stations(build)
+    per_station, one_k = build_profiles(daily, build), build_profiles(daily, build, GLOBAL_K)
+    assert per_station.station_k["A"]["weekend"]["bikes"] == K_MIN
+    k_flat = per_station.station_k["B0"]["weekend"]["bikes"]
+    assert k_flat > 10 * K_MIN and k_flat > one_k.k["bikes"]  # noise only: pooled harder than before
+    sun_a = per_station["sun"].stations["A"]["bikes"][SLOT]
+    assert sun_a < one_k["sun"].stations["A"]["bikes"][SLOT]  # closer to A's real Sunday (about 0)
+    assert sun_a < 2.5
+    sat_b, sun_b = (per_station[dt].stations["B0"]["bikes"][SLOT] for dt in ("sat", "sun"))
+    one_sat_b, one_sun_b = (one_k[dt].stations["B0"]["bikes"][SLOT] for dt in ("sat", "sun"))
+    assert abs(sat_b - sun_b) < abs(one_sat_b - one_sun_b)  # its noise is pooled away more
+
+
+def test_holidays_still_use_the_system_k():
+    build = date(2026, 9, 22)
+    daily = _two_weekend_stations(build)
+    hol = date(2026, 8, 15)  # Assumption Day, a Saturday
+    daily = {key: v for key, v in daily.items() if key[1] != hol}
+    daily[("A", hol, SLOT)] = sv(3.0)
+    p = build_profiles(daily, build)
+    n = weight(hol, build)
+    sun = p["sun"].stations["A"]["bikes"][SLOT]
+    k = p.k["bikes"]
+    assert k != p.station_k["A"]["weekend"]["bikes"]
+    assert p["holiday"].stations["A"]["bikes"][SLOT] == pytest.approx((n * 3.0 + k * sun) / (n + k))
+
+
+def test_meta_publishes_station_k():
+    build = date(2026, 9, 22)
+    p = build_profiles(_two_weekend_stations(build), build)
+    stations = [{"id": sid, "name": sid, "lat": 0, "lon": 0, "capacity": 20} for sid in ("A", "B0", "C")]
+    meta = meta_document(p, stations, datetime(2026, 9, 22, 1, 30, tzinfo=timezone.utc))
+    assert meta["station_k_weight"] == STATION_K_WEIGHT
+    by_id = {s["id"]: s for s in meta["stations"]}
+    assert by_id["A"]["k"] == {"weekend": K_MIN}  # bikes K per group the station has data for
+    assert by_id["B0"]["k"] == {"weekend": round(p.station_k["B0"]["weekend"]["bikes"], 1)}
+    assert "k" not in by_id["C"]  # no data: nothing estimated
+    one_k = meta_document(build_profiles(_two_weekend_stations(build), build, GLOBAL_K), stations,
+                          datetime(2026, 9, 22, 1, 30, tzinfo=timezone.utc))
+    assert one_k["station_k_weight"] is None
+    assert all("k" not in s for s in one_k["stations"])

@@ -12,6 +12,7 @@ Methods:
   legacy       the recipe published until 2026-12 (K = 2, half-life 21 d, dead-sensor polls kept)
   production   build_calibrated() with PRODUCTION: what the nightly job publishes now
   production, uncalibrated   the same before the probability calibration
+  production, one K          production with one K for every station (GLOBAL_K, published 2026-12-08)
   baselines    station-slot mean of all days (no decay), same weekday last week, weekday/weekend pooled
 
 Truth is the day's slot means with dead-sensor polls dropped, so every method is scored on real
@@ -30,8 +31,8 @@ from pathlib import Path
 
 from .daytypes import DayType, day_type, published_day, special_day
 from .typical import (
-    CAL_DAYS, LEGACY, PRODUCTION, SLOTS_PER_DAY, DailySlots, Profile, Recipe, SlotAccumulator, SlotKey,
-    build_calibrated, build_profiles, window_days,
+    CAL_DAYS, GLOBAL_K, LEGACY, PRODUCTION, SLOTS_PER_DAY, DailySlots, Profile, Recipe, SlotAccumulator,
+    SlotKey, build_calibrated, build_profiles, window_days,
 )
 
 METRICS = ("bikes_MAE", "bikes_RMSE", "docks_MAE", "empty_Brier", "full_Brier")
@@ -120,6 +121,7 @@ def methods_for(data: Data, day: date) -> dict[str, Prediction]:
         BASE: legacy,
         "production": _from_profile(_profile_for(production, day, PRODUCTION)),
         "production, uncalibrated": _from_profile(_profile_for(uncalibrated, day, PRODUCTION)),
+        "production, one K": _from_profile(_profile_for(build_calibrated(daily, day, GLOBAL_K), day, GLOBAL_K)),
         "baseline: weekday/weekend pooled (K=inf)": _from_profile(
             _profile_for(build_profiles(legacy_daily, day, POOLED), day, POOLED)),
         "baseline: all-days mean, no decay": _all_days_mean(legacy_daily, day),
