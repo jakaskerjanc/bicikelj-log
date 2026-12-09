@@ -54,7 +54,8 @@ def test_a_perfectly_regular_station_is_predicted_exactly_by_every_method(tmp_pa
     data = bt.load(tmp_path)
     rows, bands = bt.score_day(data, date(2026, 12, 3))
     assert {r["method"] for r in rows} == {
-        "legacy", "production", "production, uncalibrated", "baseline: weekday/weekend pooled (K=inf)",
+        "legacy", "production", "production, uncalibrated", "production, one K",
+        "baseline: weekday/weekend pooled (K=inf)",
         "baseline: all-days mean, no decay", "baseline: same weekday last week"}
     for r in rows:
         assert r["bikes_MAE"] == pytest.approx(0, abs=1e-9), r["method"]

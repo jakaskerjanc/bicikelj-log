@@ -25,6 +25,8 @@ removed, and the field meanings stay the same (bikes, docks, p_empty, p_full per
   p_full 87 — so a weekday profile is mostly the station's pooled weekday profile plus a small,
   noise-filtered weekday deviation. That is what the data supports: Tue–Thu are statistically
   interchangeable; Monday morning and Friday evening carry some real signal (review §2.8).
+  **Since 2026-12-09 K is estimated per station and per weekday/weekend group**, partly pooled
+  with this system value: `2026-12-09-per-station-k-design.md`.
 - **Smoothing** treats a missing neighbour as absent (no wrap-around midnight) and never fills a
   slot that had no data. Bikes and docks are not smoothed (no MAE gain, review §4.2).
 - Holidays are still shrunk toward the final (pre-smoothing) Sunday profile.

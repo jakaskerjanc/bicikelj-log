@@ -61,7 +61,8 @@ python -m bicikelj_log.build_typical
 It exits 1 and publishes nothing until at least one full local day of data exists.
 
 What the build does (half-life, empirical-Bayes shrinkage, calibrated probabilities,
-special days, typical range, nowcast table): `docs/superpowers/specs/2026-12-08-availability-accuracy-design.md`.
+special days, typical range, nowcast table): `docs/superpowers/specs/2026-12-08-availability-accuracy-design.md`;
+the shrinkage K per station: `docs/superpowers/specs/2026-12-09-per-station-k-design.md`.
 The job's log line also counts `dead_polls` (0 bikes and 0 docks while renting, dropped).
 
 ## Backtest
