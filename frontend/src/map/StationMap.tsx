@@ -354,7 +354,7 @@ export function StationMap({
     let resizeObserver: ResizeObserver | null = null;
     if (!compact) {
       const node = document.createElement('div');
-      popupObj = new mapboxgl.Popup({ closeOnClick: false, maxWidth: '320px', offset: 12 })
+      popupObj = new mapboxgl.Popup({ closeOnClick: false, maxWidth: '360px', offset: 12 })
         .setLngLat([station.lon, station.lat])
         .setDOMContent(node)
         .addTo(map);

@@ -497,7 +497,7 @@ describe('App', () => {
       it('on desktop clears the side column', async () => {
         renderApp();
         await waitReady();
-        expect(fitPadding()).toEqual({ top: 60, right: 60, bottom: 60, left: 492 });
+        expect(fitPadding()).toEqual({ top: 60, right: 60, bottom: 60, left: 60 });
       });
 
       it('on mobile clears the top trip card once it is measured, and assumes a height until then', async () => {

@@ -33,8 +33,8 @@ const NOTICE_MS = 3000;
 const CLOCK_REFRESH_MS = 60_000;
 
 // The route is fitted into the part of the map the trip UI leaves free.
-/** Desktop: the 440 px side column (plus its 12 px inset and some air) covers the left. */
-const DESKTOP_FIT_PADDING = { top: 60, right: 60, bottom: 60, left: 12 + 440 + 40 };
+/** Desktop: the map occupies its own pane beside the sidebar, so uniform breathing room frames the route. */
+const DESKTOP_FIT_PADDING = { top: 60, right: 60, bottom: 60, left: 60 };
 /** Mobile: the open trip card covers the top; used until it has been measured. */
 const TOP_CARD_FALLBACK_PX = 220;
 const TOP_CARD_GAP_PX = 24;
@@ -244,52 +244,89 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   );
 
   return (
-    <div className="app">
-      <StationMap
-        token={mapboxToken}
-        meta={meta}
-        profile={profile}
-        slot={slot}
-        mode={mode}
-        live={mapLive}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        popup={desktop ? detail : null}
-        compact={!desktop}
-        trip={tripResult}
-        endpoints={endpoints}
-        showBoundary={showBoundary}
-        onPick={pickTarget ? onPick : null}
-        onMoveEndpoint={placeOnMap}
-        onEndpointClick={onEndpointClick}
-        fitPadding={fitPadding}
-      />
-      {!desktop && detail && !planning && <BottomSheet onClose={() => setSelectedId(null)}>{detail}</BottomSheet>}
+    <div className={desktop ? 'app app-desktop' : 'app app-mobile'}>
       {desktop ? (
-        <div className="side">
-          {search(false)}
-          {/* The picker sits above the result, so a result changing height (Planning… while a new time is
-              planned) never moves it. */}
-          {availability}
-          {tripBody && (
-            <section className="trip-result-card" aria-label="Trip result">
-              {tripBody}
-            </section>
-          )}
-        </div>
+        <>
+          <aside className="side" aria-label="Controls and trip planner">
+            <header className="side-head">
+              <div className="side-brand">
+                <span>BicikeLJ Availability Predictor</span>
+              </div>
+              {showLive && <span className="side-pill side-pill-live">Live feed</span>}
+            </header>
+            <div className="side-scroll">
+              {availability}
+              <div className="side-section">{search(false)}</div>
+              {tripBody && (
+                <section className="trip-result-card" aria-label="Trip result">
+                  {tripBody}
+                </section>
+              )}
+            </div>
+          </aside>
+          <div className="map-stage">
+            <StationMap
+              token={mapboxToken}
+              meta={meta}
+              profile={profile}
+              slot={slot}
+              mode={mode}
+              live={mapLive}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              popup={detail}
+              compact={false}
+              trip={tripResult}
+              endpoints={endpoints}
+              showBoundary={showBoundary}
+              onPick={pickTarget ? onPick : null}
+              onMoveEndpoint={placeOnMap}
+              onEndpointClick={onEndpointClick}
+              fitPadding={fitPadding}
+            />
+            <InfoButton />
+            {notice && (
+              <div role="alert" className="toast">
+                {notice.text}
+              </div>
+            )}
+          </div>
+        </>
       ) : (
         <>
-          <div className="trip-top" ref={topCardRef}>{search(true)}</div>
+          <StationMap
+            token={mapboxToken}
+            meta={meta}
+            profile={profile}
+            slot={slot}
+            mode={mode}
+            live={mapLive}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            popup={null}
+            compact
+            trip={tripResult}
+            endpoints={endpoints}
+            showBoundary={showBoundary}
+            onPick={pickTarget ? onPick : null}
+            onMoveEndpoint={placeOnMap}
+            onEndpointClick={onEndpointClick}
+            fitPadding={fitPadding}
+          />
+          {detail && !planning && <BottomSheet onClose={() => setSelectedId(null)}>{detail}</BottomSheet>}
+          <div className="trip-top" ref={topCardRef}>
+            {search(true)}
+          </div>
           {planning && <div className="trip-dock">{tripBody}</div>}
           {availability}
+          {/* On mobile the open trip card spans the top, so the button steps aside while it is open. */}
+          {!tripOpen && <InfoButton />}
+          {notice && (
+            <div role="alert" className="toast">
+              {notice.text}
+            </div>
+          )}
         </>
-      )}
-      {/* On mobile the open trip card spans the top, so the button steps aside while it is open. */}
-      {(desktop || !tripOpen) && <InfoButton />}
-      {notice && (
-        <div role="alert" className="toast">
-          {notice.text}
-        </div>
       )}
     </div>
   );

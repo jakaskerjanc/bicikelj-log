@@ -19,7 +19,7 @@ interface Props {
 
 // Internal coordinates; the SVG stretches to the container width, so nothing is measured.
 const W = 960;
-const H = 64;
+const H = 68;
 // Share of the height for an empty slot and for no data, so those bars stay visible and clickable.
 const MIN_SHARE = 0.03;
 const NO_DATA_SHARE = 0.06;
@@ -35,11 +35,14 @@ export function DayChart({ counts, chances, capacity, mode, slot, compact, onSel
   const heights = groupMeans(counts, slotsPerBar);
   const colors = groupMeans(chances, slotsPerBar);
   const selected = Math.floor(slot / slotsPerBar);
-  const x = scaleBand({ domain: heights.map((_, i) => i), range: [0, W], paddingInner: 0.2 });
+  const x = scaleBand({ domain: heights.map((_, i) => i), range: [0, W], paddingInner: 0.28 });
   const y = scaleLinear({ domain: [0, 1], range: [0, H], clamp: true });
   return (
     <div className="day-chart">
       <svg className="bars" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <line className="chart-guide" x1={0} y1={0.5} x2={W} y2={0.5} />
+        <line className="chart-guide" x1={0} y1={H / 2} x2={W} y2={H / 2} />
+        <line className="chart-base" x1={0} y1={H - 0.5} x2={W} y2={H - 0.5} />
         {heights.map((count, i) => {
           const select = () => onSelect(i * slotsPerBar);
           // <g role="button"> doesn't get a native button's Enter/Space activation.
@@ -51,6 +54,8 @@ export function DayChart({ counts, chances, capacity, mode, slot, compact, onSel
           };
           const h = count === null ? y(NO_DATA_SHARE) : y(Math.max(capacity > 0 ? count / capacity : 0, MIN_SHARE));
           const left = x(i) ?? 0;
+          const bw = x.bandwidth();
+          const isCurrent = i === selected;
           return (
             <g
               key={i}
@@ -58,13 +63,16 @@ export function DayChart({ counts, chances, capacity, mode, slot, compact, onSel
               role="button"
               tabIndex={0}
               aria-label={barLabel(i * slotsPerBar, count, colors[i], mode)}
-              aria-current={i === selected ? 'true' : undefined}
+              aria-current={isCurrent ? 'true' : undefined}
               onClick={select}
               onKeyDown={onKeyDown}
             >
               {/* full-height hit area; tinted to mark the selected and focused column */}
-              <rect className="bar-slot" x={left} y={0} width={x.bandwidth()} height={H} />
-              <Bar className="bar" x={left} y={H - h} width={x.bandwidth()} height={h} fill={colorFor(colors[i])} />
+              <rect className="bar-slot" x={left} y={0} width={bw} height={H} />
+              {isCurrent && (
+                <line className="bar-marker" x1={left + bw / 2} y1={0} x2={left + bw / 2} y2={H} />
+              )}
+              <Bar className="bar" x={left} y={H - h} width={bw} height={h} fill={colorFor(colors[i])} rx={1.5} />
             </g>
           );
         })}
