@@ -1,0 +1,338 @@
+/* The Analytics page. Tokens and shared classes (.segmented, .skeleton, .error, .muted) are in styles.css. */
+
+.analytics {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--surface);
+}
+
+.a-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.a-head {
+  background: var(--ink-shell);
+  color: #f8faf9;
+}
+
+.a-head .a-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.a-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+}
+
+.a-head h1 {
+  margin: 0;
+  padding: 14px 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.a-filters {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.a-filters .a-wrap,
+.a-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.a-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.a-date input {
+  min-height: var(--control-h);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.a-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+}
+
+.a-card {
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.a-card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.a-card h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.a-card p.muted {
+  margin: 8px 0 0;
+}
+
+.a-counted,
+.a-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.a-message.error {
+  color: var(--danger);
+}
+
+.a-skeleton {
+  width: 100%;
+  height: 140px;
+  margin-bottom: 12px;
+}
+
+.a-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.a-totals dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.a-totals dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.a-totals small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.a-readout {
+  margin: 0 0 8px;
+  min-height: 1.3em;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.a-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.a-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.a-plot {
+  display: flex;
+  gap: 6px;
+  height: 160px;
+}
+
+.a-ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 40px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  text-align: right;
+}
+
+.a-plot svg {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+.a-xaxis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 46px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Four labels, each at the start of its quarter. */
+.a-xaxis-hours {
+  justify-content: flex-start;
+}
+
+.a-xaxis-hours span {
+  flex: 1;
+}
+
+.a-col {
+  cursor: pointer;
+}
+
+.a-hit {
+  fill: transparent;
+}
+
+.a-col:hover .a-hit,
+.a-col:focus-visible .a-hit {
+  fill: var(--hover);
+}
+
+.a-col:focus {
+  outline: none;
+}
+
+.a-col:focus-visible .a-hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.a-bar {
+  fill: var(--ink-shell-soft);
+}
+
+.a-bar-partial {
+  opacity: 0.35;
+}
+
+.a-line {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.a-ranks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.a-ranks > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.a-ranks ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+
+.a-ranks li {
+  padding: 3px 0;
+}
+
+.a-ranks li span {
+  display: inline-block;
+  max-width: calc(100% - 76px);
+  vertical-align: top;
+}
+
+.a-ranks li b {
+  float: right;
+}
+
+.a-notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 639px) {
+  .a-date input,
+  .a-filters .segmented button,
+  .a-message button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .a-filters .segmented button {
+    font-size: 13px;
+  }
+
+  /* One row per control group, and nothing sideways at 360 px. */
+  .a-filters .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .a-filters .segmented button {
+    flex: 1 1 auto;
+    padding: 0 6px;
+  }
+
+  .a-filters .segmented button::after {
+    content: none;
+  }
+
+  .a-dates {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .a-date {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .a-date input {
+    width: 100%;
+    min-width: 0;
+  }
+}
