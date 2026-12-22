@@ -42,7 +42,7 @@ function utcMidnight(date: string): Date {
 }
 
 /** Calendar arithmetic on `YYYY-MM-DD` strings. UTC has no DST, so every day is exactly 24 h long here. */
-function addDays(date: string, days: number): string {
+export function addDays(date: string, days: number): string {
   return new Date(utcMidnight(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }
 

@@ -69,6 +69,14 @@ describe('fetchMeta / fetchProfile', () => {
     await expect(fetchMeta(BASE_URL)).rejects.toThrow(DataError);
   });
 
+  it('keep the HTTP status, which a network error has not', async () => {
+    const fetchFn = mockFetch({});
+    fetchFn.mockResolvedValueOnce(new Response('gone', { status: 404 }));
+    await expect(fetchMeta(BASE_URL)).rejects.toMatchObject({ status: 404 });
+    fetchFn.mockRejectedValueOnce(new TypeError('offline'));
+    await expect(fetchMeta(BASE_URL)).rejects.toMatchObject({ name: 'DataError', status: undefined });
+  });
+
   it('turn non-JSON bodies into DataError', async () => {
     const fetchFn = mockFetch({});
     fetchFn.mockResolvedValueOnce(new Response('<html>', { status: 200 }));
