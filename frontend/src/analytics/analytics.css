@@ -713,7 +713,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.a-groups + .a-foot + .a-sub {
+.a-card .a-scatter > .a-sub {
   margin: 18px 0 8px;
 }
 
