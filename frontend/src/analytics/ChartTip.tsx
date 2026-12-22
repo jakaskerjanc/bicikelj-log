@@ -1,4 +1,4 @@
-// The box of figures beside whatever a mouse or finger is on.
+// The box of figures beside whatever a mouse, a finger or the keyboard is on.
 
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
@@ -9,21 +9,30 @@ interface ChartTipProps {
   lines: string[];
   /** Picks what is under the pointer, given in screen pixels of the drawing; false when nothing is. */
   onPoint: (x: number, y: number, width: number, height: number) => boolean;
-  /** `a-strip-tip` when the drawing is a bare strip rather than a plot with tick labels. */
+  /** The drawing is a bare strip rather than a plot with tick labels, so the box stays above it. */
+  strip?: boolean;
   className?: string;
   /** The drawing: its first svg is measured. */
   children: ReactNode;
 }
 
-export function ChartTip({ x, y, lines, onPoint, className = '', children }: ChartTipProps) {
+/** Higher than this share of a plot, the box has no room above its point and goes under it. */
+const ROOM_ABOVE = 0.45;
+
+export function ChartTip({ x, y, lines, onPoint, strip, className = '', children }: ChartTipProps) {
   const [shown, setShown] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  // A tapped box has no mouse to leave it, so the next press anywhere else closes it.
+  // A tapped box has no mouse to leave it, so the next press anywhere else closes it. So does Escape.
   useEffect(() => {
     if (!shown) return;
-    const close = (e: Event) => !ref.current?.contains(e.target as Node) && setShown(false);
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    const press = (e: Event) => !ref.current?.contains(e.target as Node) && setShown(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setShown(false);
+    document.addEventListener('pointerdown', press);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', press);
+      document.removeEventListener('keydown', key);
+    };
   }, [shown]);
   const point = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.querySelector('svg')?.getBoundingClientRect();
@@ -32,9 +41,13 @@ export function ChartTip({ x, y, lines, onPoint, className = '', children }: Cha
   return (
     <div
       ref={ref}
-      className={`a-tipped ${className}`}
+      className={['a-tipped', strip && 'a-strip-tip', shown && 'a-open', className].filter(Boolean).join(' ')}
       onPointerMove={point}
       onPointerDown={point}
+      // The finger turned out to be scrolling the page.
+      onPointerCancel={() => setShown(false)}
+      // The keyboard moves between columns by focus.
+      onFocus={() => setShown(true)}
       // A finger leaves as soon as it is lifted, so what it picked stays up.
       onPointerLeave={(e) => e.pointerType === 'mouse' && setShown(false)}
       onBlur={() => setShown(false)}
@@ -49,7 +62,7 @@ export function ChartTip({ x, y, lines, onPoint, className = '', children }: Cha
             style={{
               left: `${x * 100}%`,
               top: `${y * 100}%`,
-              transform: `translate(-${x * 100}%, calc(-100% - 10px))`,
+              transform: `translate(-${x * 100}%, ${!strip && y < ROOM_ABOVE ? '10px' : 'calc(-100% - 10px)'})`,
             }}
           >
             {lines.map((line) => (

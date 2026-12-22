@@ -71,7 +71,9 @@ function Rain({ groups, days }: { groups: EffectGroup[]; days: ComparedDay[] }) 
           );
         })}
       </ul>
-      <p className="a-foot">A dry day at that time of year is the middle dry weekday within two weeks of the date.</p>
+      <p className="a-foot">
+        Usual means a dry day at that time of year: the middle dry weekday within two weeks of the date.
+      </p>
       {days.length > 0 && <RainChart days={days} />}
     </div>
   );
@@ -83,13 +85,18 @@ function Temperature({ trend: { days, line, warmNote } }: { trend: TemperatureTr
     <div>
       <h3>Temperature</h3>
       {colderIsQuieter && <p className="a-lead">Colder days, fewer rides.</p>}
-      {days.length ? <TemperatureChart days={days} line={line} /> : <p className="a-foot">Not enough days yet</p>}
-      <p className="a-foot">
-        One dot per dry weekday.
-        {line.length > 1 && ' The line joins the middle day of each temperature band.'}
-        {warmNote && ` ${warmNote}`}
-      </p>
-      <p className="a-foot">Daylight changes with the season too, so not all of the difference is the temperature.</p>
+      {days.length ? (
+        <>
+          <TemperatureChart days={days} line={line} />
+          <p className="a-foot">
+            {line.length > 1 && 'The line joins the middle day of each temperature band. '}
+            {warmNote && `${warmNote} `}
+            Daylight changes with the season too, so not all of the difference is the temperature.
+          </p>
+        </>
+      ) : (
+        <p className="a-foot">Not enough days yet</p>
+      )}
     </div>
   );
 }
@@ -101,8 +108,8 @@ export function WeatherEffect({ index, weather }: { index: IndexDay[]; weather: 
       {weather.status === 'ready' ? (
         <>
           <p className="a-sub">
-            Daytime (6:00 to 22:00) pickups on all recorded weekdays, whatever the filter above, without holidays,
-            Christmas week and bridge days. This shows what happened on such days, not proof that the weather caused it.
+            Pickups from 6:00 to 22:00 on all recorded weekdays, whatever the filter above. No holidays, Christmas week
+            or bridge days. This shows what happened, not proof that the weather caused it.
           </p>
           <div className="a-effects">
             <Rain groups={weatherEffect(index, weather.days)} days={comparedDays(index, weather.days)} />

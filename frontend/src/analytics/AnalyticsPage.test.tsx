@@ -185,9 +185,9 @@ describe('AnalyticsPage weather', () => {
     expect(row('Heavy rain')).toContain('Not enough days yet');
     expect(row('Heavy rain')).not.toMatch(/\d in 10/);
     expect(weather).toHaveTextContent(
-      'A dry day at that time of year is the middle dry weekday within two weeks of the date.',
+      'Usual means a dry day at that time of year: the middle dry weekday within two weeks of the date.',
     );
-    expect(weather).toHaveTextContent('This shows what happened on such days, not proof that the weather caused it.');
+    expect(weather).toHaveTextContent('This shows what happened, not proof that the weather caused it.');
     const credit = within(weather).getByRole('link', { name: 'Vir: ARSO' });
     expect(credit).toHaveAttribute('href', 'https://meteo.arso.gov.si/');
     expect(weather).toHaveTextContent('Ljubljana Bežigrad');
@@ -197,11 +197,13 @@ describe('AnalyticsPage weather', () => {
     await renderPage(routes());
     const weather = within(section('Weather and usage'));
     const chart = within(weather.getByRole('group', { name: 'Weekdays by rain' }));
-    const wetDay = chart.getByRole('button', { name: /^Mon 19 Oct/ });
-    fireEvent.click(wetDay);
-    expect(section('Weather and usage')).toHaveTextContent(
-      /Mon 19 Oct: 3\.4 mm, [\d,]+ pickups\. A dry day then had [\d,]+\./,
-    );
+    expect(
+      chart.getByRole('button', { name: /^Mon 19 Oct: 3\.4 mm, [\d,]+ pickups\. A dry day then had [\d,]+\./ }),
+    ).toBeInTheDocument();
+    // A day's figures are written out only beside its dot.
+    expect(section('Weather and usage')).not.toHaveTextContent('Mon 19 Oct');
+    act(() => chart.getByRole('button', { name: /^Mon 19 Oct/ }).focus());
+    expect(weather.getByTestId('chart-tip')).toHaveTextContent(/Mon 19 Oct3\.4 mm · [\d,]+ pickups/);
   });
 
   it('plots dry weekdays against temperature, one day at a time', async () => {
@@ -209,8 +211,8 @@ describe('AnalyticsPage weather', () => {
     const weather = within(section('Weather and usage'));
     const days = within(weather.getByRole('group', { name: 'Dry weekdays by temperature' })).getAllByRole('button');
     expect(days.length).toBeGreaterThan(20);
-    fireEvent.click(days[0]);
-    expect(section('Weather and usage')).toHaveTextContent(/: 8 °C, [\d,]+ pickups/);
+    expect(days[0]).toHaveAccessibleName(/: 8 °C, [\d,]+ pickups/);
+    expect(section('Weather and usage')).toHaveTextContent('Mean daytime temperature, °C');
   });
 
   it('ignores the page filter', async () => {

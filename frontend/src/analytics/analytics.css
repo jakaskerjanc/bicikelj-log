@@ -542,6 +542,7 @@
   height: 40px;
   margin-left: var(--a-axis);
   overflow: visible;
+  touch-action: pan-y;
 }
 
 /* ---- Rankings and the gain/loss lists ---- */
@@ -656,15 +657,26 @@
   min-width: 0;
 }
 
+.a-effects > div + div {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.a-card .a-effects h3 {
+  color: var(--text);
+  font-size: 15px;
+}
+
 .a-card .a-lead {
   margin: 0 0 10px;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.3;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
   text-wrap: balance;
 }
 
 .a-groups {
+  max-width: 620px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -673,7 +685,7 @@
 
 .a-groups li {
   display: grid;
-  grid-template-columns: minmax(0, 190px) minmax(0, 340px) 1fr;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 4.5em;
   gap: 4px 14px;
   align-items: center;
   padding: 8px 0;
@@ -713,13 +725,62 @@
   font-variant-numeric: tabular-nums;
 }
 
-.a-card .a-scatter > .a-sub {
-  margin: 18px 0 8px;
+/* A dot chart's two axis titles: what goes up, above it; what goes across, under its ticks. */
+.a-card .a-axis-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
 }
 
-/* The dark dot marks the choice; a column behind it would be as wide as the gap to the next dot. */
-.a-scatter .a-col-on:not(:focus-visible) .a-hit {
+.a-card .a-foot + .a-scatter {
+  margin-top: 20px;
+}
+
+.a-card .a-axis-x {
+  margin: 2px 0 0;
+  padding-left: var(--a-axis);
+  text-align: center;
+}
+
+/* Taller than the other charts: the dots need the room to stay apart. */
+.a-scatter .a-plot {
+  height: 224px;
+}
+
+/* The dot itself is the mark; a column behind it would be as wide as the gap to the next dot. */
+.a-scatter .a-col .a-hit {
   fill: transparent;
+  stroke: none;
+}
+
+/* Where the dry days end and the rain scale starts. */
+.a-split {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.a-tipped:not(.a-open) .a-picked {
+  display: none;
+}
+
+/* On its own: a browser without :has would drop the whole list, and the rule above with it. */
+.a-scatter-plot:not(:has(.a-col:focus-visible)) .a-ring {
+  display: none;
+}
+
+.a-dot.a-ring {
+  stroke-width: 18;
+}
+
+.a-dot.a-halo {
+  stroke-width: 14;
+}
+
+.a-picked .a-dot:last-child {
+  stroke-width: 10;
 }
 
 .a-tipped {
@@ -767,7 +828,7 @@
 }
 
 .a-day {
-  opacity: 0.55;
+  opacity: 0.7; /* 3:1 on the card, and overlapping dots still show */
 }
 
 .a-trend {

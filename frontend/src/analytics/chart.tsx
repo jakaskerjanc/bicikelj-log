@@ -48,8 +48,8 @@ export function Plot({ ticks, top = ticks[0], children }: { ticks: number[]; top
 }
 
 /** A dot that stays round although the SVG is stretched. */
-export function Dot({ x, y, color }: { x: number; y: number; color: string }) {
-  return <line className="a-dot" x1={x} y1={y} x2={x} y2={y} stroke={color} />;
+export function Dot({ x, y, color, className }: { x: number; y: number; color: string; className?: string }) {
+  return <line className={className ? `a-dot ${className}` : 'a-dot'} x1={x} y1={y} x2={x} y2={y} stroke={color} />;
 }
 
 interface ColumnsProps {

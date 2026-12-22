@@ -111,7 +111,7 @@ export function TrendChart({ unit, bars, recorded, weather }: Props) {
         <>
           <p className="a-strip-title">Rain, mm (up to {rainTop.toFixed(1)})</p>
           <ChartTip
-            className="a-strip-tip"
+            strip
             x={at}
             y={0}
             lines={[when(bars[index]), rain === null ? 'rain unknown' : `${rain.toFixed(1)} mm rain`]}
@@ -130,7 +130,7 @@ export function TrendChart({ unit, bars, recorded, weather }: Props) {
             Temperature, °C{temps.length > 0 && ` (${degrees(low)} to ${degrees(high)})`}
           </p>
           <ChartTip
-            className="a-strip-tip"
+            strip
             x={at}
             y={0}
             lines={[when(bars[index]), pickedTemp === null ? 'temperature unknown' : `${degrees(pickedTemp)} °C`]}

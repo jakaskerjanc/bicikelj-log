@@ -38,6 +38,16 @@ describe('hovering a chart', () => {
     expect(tip()).toBeNull();
   });
 
+  it('keeps the box over a strip, and under a bar that reaches the top of its plot', () => {
+    const { container } = render(<TrendChart unit="day" bars={bars} recorded={new Set()} weather={weather} />);
+    const [plot, rain] = container.querySelectorAll('svg');
+    move(plot, 300);
+    expect(tip()!.style.transform).toMatch(/, 10px\)$/);
+    leave(plot);
+    move(rain, 300);
+    expect(tip()!.style.transform).toContain('calc(-100% - 10px)');
+  });
+
   it('shows the rain and the temperature of a day on their strips', () => {
     const { container } = render(<TrendChart unit="day" bars={bars} recorded={new Set()} weather={weather} />);
     const [, rain, temperature] = container.querySelectorAll('svg');

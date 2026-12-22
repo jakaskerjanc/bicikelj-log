@@ -1,5 +1,5 @@
-// A dot per day. A mouse or finger picks the dot nearest to it and shows its figures beside it; the
-// columns underneath carry the keyboard.
+// A dot per day. A mouse or finger picks the dot nearest to it, the keyboard steps through the columns
+// underneath, and either way the dot's figures show beside it.
 
 import type { ReactNode } from 'react';
 import { CHART_H, CHART_W, Columns, Dot, Plot } from './chart';
@@ -66,7 +66,12 @@ export function Scatter({ label, points, active, onPick, ticks, top, children }:
           </g>
         ))}
         {children}
-        <Dot x={at.x} y={at.y} color="#1b2e35" />
+        {/* Marked only while its figures show, with a ring when the keyboard is there. */}
+        <g className="a-picked">
+          <Dot className="a-ring" x={at.x} y={at.y} color="var(--accent)" />
+          <Dot className="a-halo" x={at.x} y={at.y} color="var(--surface-raised)" />
+          <Dot x={at.x} y={at.y} color="var(--ink-shell)" />
+        </g>
       </Plot>
     </ChartTip>
   );
