@@ -130,6 +130,28 @@ nothing on the raw account. `BICIKELJ_STORAGE_ACCOUNT_URL` must still be set, be
 configuration requires it. It always overwrites. After a `backfill_history` of an earlier month, run
 it too.
 
+## Saved weather
+
+Rain and temperature at Ljubljana Bežigrad come from ARSO's archive
+([meteo.arso.gov.si](https://meteo.arso.gov.si/)); its terms allow reuse with the credit `Vir: ARSO`.
+Published under `typical/v1/`:
+
+- `weather/YYYY-MM.json`: hourly rain (mm) and temperature (°C) per local day. The saved archive.
+- `weather/daily.json`: daytime (06:00-22:00) rain and mean temperature per day, what the page reads.
+
+The nightly job asks for the last 35 days, because ARSO runs a day or so late and corrects values. A
+saved value is never replaced by a missing one. A weather failure is logged (`"ok": false`) but does
+not fail the job, so nobody is emailed about it.
+
+Backfill (needs only Storage Blob Data Contributor on the public account):
+
+```bash
+python -m bicikelj_log.backfill_weather            # optional: --from 2026-09-11 --to 2026-12-20
+```
+
+The endpoint is undocumented. If it can't be reached from Azure (see the nightly log line), run the
+backfill command from any other machine; bike data is unaffected.
+
 ## Backtest
 
 `python -m bicikelj_log.backtest` replays the nightly build leave-future-out: for each test

@@ -6,14 +6,7 @@ import pytest
 from bicikelj_log import analytics
 from bicikelj_log import backfill_analytics as backfill
 from bicikelj_log.storage import BlobStore, PublicStore
-
-def ts(iso): return int(datetime.fromisoformat(iso).timestamp())
-
-def day_doc(bikes, *, docks=None, start="2026-09-21T08:00:00+02:00", gap=300, day="2026-09-21"):
-    docks = docks or [None if b is None else 20 - b for b in bikes]
-    t0 = ts(start)
-    return {"date": day, "ts": [t0 + i * gap for i in range(len(bikes))],
-            "stations": {"1": {"bikes": bikes, "docks": docks}}}
+from tests.conftest import FakePublic, day_doc, ts
 
 def times(n, gap=300): return [i * gap for i in range(n + 1)]
 
@@ -89,25 +82,6 @@ def test_month_document_aligns_columns_and_marks_absent_stations():
 
 NOW = datetime(2026, 9, 22, 1, 30, tzinfo=timezone.utc)
 
-
-class FakePublic:
-    def __init__(self, history=(), docs=()):
-        docs = list(docs) or [day_doc([5, 4], day=d, start=f"{d}T08:00:00+02:00") for d in history]
-        self.docs = {f"history/{d['date']}": d for d in docs}
-        self.order = []
-
-    def publish_json(self, name, doc):
-        self.docs[name] = doc
-        self.order.append(name)
-
-    def read_json(self, name):
-        return self.docs.get(name)
-
-    def history_days(self):
-        return sorted(date.fromisoformat(n.removeprefix("history/")) for n in self.docs if n.startswith("history/"))
-
-    def published_months(self, prefix):
-        return sorted(n.removeprefix(prefix) for n in self.docs if n.startswith(prefix) and n != f"{prefix}index")
 
 
 def test_publish_month_uses_only_that_months_history():

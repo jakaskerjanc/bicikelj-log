@@ -1,5 +1,5 @@
 """Daily job: rebuild typical-availability profiles and publish them, plus yesterday's history file
-and the current month's analytics summary.
+the current month's analytics summary, and recent weather.
 
 Run: python -m bicikelj_log.build_typical
 """
@@ -19,6 +19,7 @@ from .typical import (
     TZ, SlotAccumulator, build_calibrated, has_any_value, meta_document,
     profile_document, window_days,
 )
+from .weather import publish_recent_weather
 
 
 @dataclass
@@ -89,6 +90,7 @@ def main() -> int:
     typical_code = run(raw, public, now=now)
     history_code = publish_yesterday(raw, public, now=now)
     analytics_code = publish_current_month(public, now=now)  # after history: it reads yesterday's file
+    publish_recent_weather(public, now=now)  # last and optional: it logs its own failure
     return typical_code or history_code or analytics_code
 
 
