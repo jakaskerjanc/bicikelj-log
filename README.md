@@ -200,6 +200,12 @@ npm run dev                  # http://localhost:5173/
 npm test && npm run typecheck
 ```
 
+**Analytics** (`#analytics`, linked beside the About button) shows totals, pickups over time and by
+hour, busiest, emptiest and fullest stations, a morning and afternoon net gain/loss map, and how usage
+changed with rain and temperature. It reads `analytics/` and `weather/daily.json` (see "Analytics
+summaries" and "Saved weather") and does all aggregation in the browser. Design:
+`docs/superpowers/specs/2026-12-22-analytics-page-design.md`.
+
 Before the backend has published anything, use synthetic data:
 
 ```bash

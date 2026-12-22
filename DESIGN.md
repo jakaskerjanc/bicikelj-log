@@ -33,6 +33,17 @@ Used exclusively to encode station empty/full probability (Typical) and count bu
 - High risk / None: `#a3201d`
 - No data: `#9aa0a6`
 
+## Analytics colours
+
+Used only on the Analytics page, never the availability palette, and always with a label or sign.
+
+| Pair | Colours | Encodes |
+|---|---|---|
+| Day type | weekdays `#0f7a5a`, weekends & holidays `#7a4fb5` | the two lines of the hour chart |
+| Net change | gain `#2563a8`, loss `#b4540a` (little change `#7b8a8f`) | circles on the net gain/loss map |
+
+Rain (`#2563a8`) and temperature (`#4e6167`) sit in their own labelled strips under the trend.
+
 ## Typography
 
 - **Stack:** `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif` (zero webfont delay, native clarity on mobile and desktop).

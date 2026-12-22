@@ -4,6 +4,7 @@ const PATHS = {
   swap: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4',
   help: 'M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2',
   alert: 'M12 7.5v5.5',
+  chart: 'M4 4v16h16M9 16v-5M13.5 16V8M18 16v-7',
 } as const;
 
 /** Icons drawn inside a ring, with a dot below their stroke (the question mark's and the exclamation mark's). */
