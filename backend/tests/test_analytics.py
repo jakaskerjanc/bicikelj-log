@@ -4,6 +4,8 @@ from datetime import date, datetime, timezone
 import pytest
 
 from bicikelj_log import analytics
+from bicikelj_log import backfill_analytics as backfill
+from bicikelj_log.storage import BlobStore, PublicStore
 
 def ts(iso): return int(datetime.fromisoformat(iso).timestamp())
 
@@ -145,3 +147,37 @@ def test_current_month_is_the_month_of_yesterday_in_ljubljana(capsys):
 def test_current_month_without_history_fails(capsys):
     assert analytics.publish_current_month(FakePublic(history=[]), now=NOW) == 1
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_months_to_build():
+    days = [date(2026, 9, 30), date(2026, 10, 1), date(2026, 10, 2), date(2026, 12, 1)]
+    assert backfill.months_to_build(days) == ["2026-09", "2026-10", "2026-12"]
+    assert backfill.months_to_build(days, start="2026-10", end="2026-11") == ["2026-10"]
+
+
+@pytest.mark.parametrize("argv", [["--from", "2026-13"], ["--to", "202610"], ["--from", "2026-10-01"]])
+def test_backfill_rejects_a_malformed_month(argv):
+    with pytest.raises(SystemExit) as e:
+        backfill.main(argv)
+    assert e.value.code == 2
+
+
+def test_backfill_end_to_end_on_azurite(public_container, monkeypatch, capsys):
+    public = PublicStore(public_container)
+    for day in ("2026-09-30", "2026-10-01"):
+        public.publish_json(f"history/{day}", day_doc([5, 4], day=day, start=f"{day}T08:00:00+02:00"))
+    monkeypatch.setattr(backfill.Config, "from_env", classmethod(lambda cls: None))
+    monkeypatch.setattr(backfill.PublicStore, "from_config", classmethod(lambda cls, config: public))
+    monkeypatch.setattr(BlobStore, "from_config", classmethod(lambda *a, **kw: pytest.fail("needs no raw access")))
+
+    assert backfill.main(["--dry-run"]) == 0
+    assert public.published_months("analytics/") == [] and public.read_json("analytics/index") is None
+
+    def published():
+        return [public.read_json(f"analytics/{n}") for n in ("2026-09", "2026-10", "index")]
+
+    assert backfill.main([]) == 0
+    first = published()
+    assert first[2]["months"] == ["2026-09", "2026-10"]
+    assert backfill.main([]) == 0
+    assert published() == first
