@@ -1,6 +1,6 @@
 // The Analytics page: one scrolling page of figures that follow a shared date and weekday filter.
 
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { formatPercent } from '../data/stations';
 import type { Station } from '../data/types';
 import type { AnalyticsDay } from './data';
@@ -8,21 +8,13 @@ import { Filters } from './Filters';
 import { formatCount, formatDate, formatDay } from './format';
 import { HourChart } from './HourChart';
 import { hourly, rankings, summarize, trend, type Summary } from './metrics';
+import { NetFlow } from './NetFlow';
 import { presetRange, selectDays, type DateRange, type DayFilter } from './range';
 import { Rankings } from './Rankings';
+import { Section } from './Section';
 import { TrendChart } from './TrendChart';
 import { useAnalytics } from './useAnalytics';
 import './analytics.css';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section className="a-card" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function countedLine(summary: Summary | null, range: DateRange): string {
   const days = summary?.completeDays ?? 0;
@@ -64,9 +56,10 @@ interface FiguresProps {
   range: DateRange;
   filter: DayFilter;
   stations: Map<string, Station>;
+  token: string;
 }
 
-function Figures({ days, range, filter, stations }: FiguresProps) {
+function Figures({ days, range, filter, stations, token }: FiguresProps) {
   const selected = useMemo(() => selectDays(days, range, filter), [days, range.from, range.to, filter]);
   const summary = useMemo(() => summarize(selected), [selected]);
   const recorded = useMemo(() => new Set(days.map((d) => d.date)), [days]);
@@ -91,6 +84,7 @@ function Figures({ days, range, filter, stations }: FiguresProps) {
         <Rankings rankings={rankings(selected)} stations={stations} />
         <p className="muted">Between 6:00 and 22:00. A closed station or a faulty sensor can also look empty or full.</p>
       </Section>
+      <NetFlow token={token} days={selected} stations={stations} />
     </>
   );
 }
@@ -113,7 +107,7 @@ function Notes() {
   );
 }
 
-export function AnalyticsPage({ baseUrl }: { baseUrl: string; mapboxToken: string }) {
+export function AnalyticsPage({ baseUrl, mapboxToken }: { baseUrl: string; mapboxToken: string }) {
   const [picked, setPicked] = useState<DateRange | null>(null);
   const [filter, setFilter] = useState<DayFilter>('all');
   const { status, index, stations, days, retry } = useAnalytics(baseUrl, picked);
@@ -145,7 +139,7 @@ export function AnalyticsPage({ baseUrl }: { baseUrl: string; mapboxToken: strin
         )}
         {status === 'ready' && range && (
           <>
-            <Figures days={days} range={range} filter={filter} stations={stations} />
+            <Figures days={days} range={range} filter={filter} stations={stations} token={mapboxToken} />
             <Notes />
           </>
         )}

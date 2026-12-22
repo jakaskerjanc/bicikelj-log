@@ -294,7 +294,39 @@
   line-height: 1.5;
 }
 
+/* ---- Where bikes go ---- */
+.a-net-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.a-map {
+  height: 420px;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.a-swatch-round {
+  border-radius: 50%;
+}
+
+.a-card .a-ranks {
+  margin-top: 12px;
+}
+
 @media (max-width: 639px) {
+  .a-map {
+    height: 320px;
+  }
+
+  .a-net-head .segmented button {
+    min-height: 44px;
+  }
+
   .a-date input,
   .a-filters .segmented button,
   .a-message button {

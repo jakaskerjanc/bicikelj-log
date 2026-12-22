@@ -7,6 +7,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** `1,996`. */
 export const formatCount = (n: number) => Math.round(n).toLocaleString('en-US');
 
+/** `+3.0`, `−2.0`. */
+export const formatNet = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
+
 /** `24 Nov 2026`. */
 export function formatDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);

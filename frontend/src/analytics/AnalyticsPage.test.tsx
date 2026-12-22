@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BASE_URL, FAIL, mockFetch, NOT_FOUND, type Routes } from '../test/fixtures';
 import { AnalyticsPage } from './AnalyticsPage';
 import type { AnalyticsDay } from './data';
 import { analyticsRoutes, makeDays, stationDay } from './testData';
+
+vi.mock('./NetMap', () => ({ NetMap: () => null }));
 
 const at = (hour: number, n: number) => Array.from({ length: 24 }, (_, h) => (h === hour ? n : 0));
 /** A day with one station and `n` pickups at 8:00. */
@@ -23,7 +25,9 @@ async function renderPage(routes: Routes = analyticsRoutes(DAYS)) {
 const section = (name: string) => screen.getByRole('region', { name });
 const totals = () => section('Totals').textContent;
 const pressed = () =>
-  screen.queryAllByRole('button', { pressed: true }).map((b) => b.textContent);
+  ['Period', 'Days'].flatMap((name) =>
+    within(screen.getByRole('group', { name })).queryAllByRole('button', { pressed: true }).map((b) => b.textContent),
+  );
 const counted = () => screen.getByText(/^\d+ days?, /).textContent;
 
 
@@ -32,7 +36,7 @@ describe('AnalyticsPage', () => {
     await renderPage();
     expect(screen.getByRole('main', { name: 'Analytics' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toHaveAttribute('tabindex', '-1');
-    for (const name of ['Totals', 'Pickups over time', 'Pickups by hour', 'Stations', 'How this is measured']) {
+    for (const name of ['Totals', 'Pickups over time', 'Pickups by hour', 'Stations', 'Where bikes go', 'How this is measured']) {
       expect(section(name)).toBeInTheDocument();
     }
     expect(section('Totals')).toHaveTextContent(
