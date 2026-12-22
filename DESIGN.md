@@ -42,7 +42,16 @@ Used only on the Analytics page, never the availability palette, and always with
 | Day type | weekdays `#0f7a5a`, weekends & holidays `#7a4fb5` | the two lines of the hour chart |
 | Net change | gain `#2563a8`, loss `#b4540a` (little change `#7b8a8f`) | circles on the net gain/loss map |
 
-Rain (`#2563a8`) and temperature (`#4e6167`) sit in their own labelled strips under the trend.
+Rain (`#2563a8`) and temperature (`#4e6167`) sit in their own labelled strips under the trend. Trend bars are slate (`#5d757e`), the picked one `--ink-shell`.
+
+## Analytics page patterns
+
+In `frontend/src/analytics/`:
+- **Card anatomy:** heading, optional `.a-sub` (what the figure shows), the figure, then `.a-foot` / `.a-credit` (what to keep in mind). Prose stops at `72ch`. Reference text (the measurement notes) is a `plain` section without a card face.
+- **Charts:** one tab stop each, arrow keys and Home/End move inside, a dragged finger scrubs. The picked column is read out above the chart and marked in every strip under it. x-axis ticks are drawn like the time slider's.
+- **Ranked lists:** ruled rows with a muted rank number and a right-aligned figure, like a departure timetable.
+- **Changing the range:** the last figures stay, dimmed, with a running accent line under the filters. They stay mounted (hidden) through errors and empty selections, so choices survive and the map isn't loaded again. Skeletons are for the first load only.
+- **Phones:** the sticky filters are two rows; the date fields sit behind a calendar button unless a custom range is active.
 
 ## Typography
 
