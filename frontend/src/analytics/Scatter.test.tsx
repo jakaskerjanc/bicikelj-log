@@ -24,7 +24,7 @@ function setup() {
     Object.defineProperties(event, { clientX: { value: x }, clientY: { value: y }, pointerType: { value: pointerType } });
     fireEvent(svg, event);
   };
-  const tip = () => screen.queryByTestId('dot-tip');
+  const tip = () => screen.queryByTestId('chart-tip');
   return { pointer, tip };
 }
 

@@ -722,7 +722,7 @@
   fill: transparent;
 }
 
-.a-scatter-plot {
+.a-tipped {
   position: relative;
 }
 
@@ -760,6 +760,10 @@
 
 .a-tip span:first-child {
   font-weight: 700;
+}
+
+.a-strip-tip .a-tip-area {
+  top: 0;
 }
 
 .a-day {
