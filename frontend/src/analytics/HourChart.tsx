@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { LinePath } from '@visx/shape';
 import { useIsDesktop } from '../useIsDesktop';
-import { CHART_W, Columns, Dot, Plot, XAxis, yAxis } from './chart';
+import { CHART_H, CHART_W, Columns, Dot, Plot, XAxis, yAxis } from './chart';
+import { ChartTip, overDrawing } from './ChartTip';
 import { formatCount } from './format';
 import type { Hourly } from './metrics';
 
@@ -38,6 +39,13 @@ export function HourChart({ weekday, off }: { weekday: Hourly | null; off: Hourl
           ))}
         </ul>
       </div>
+      <ChartTip
+        x={(active + 0.5) / 24}
+        // above the higher line
+        y={y(Math.max(0, ...shown.map((s) => s.values[active] ?? 0))) / CHART_H}
+        lines={[`${active}:00`, ...shown.map((s) => `${s.label} ${figure(s.values[active])}`)]}
+        onPoint={overDrawing}
+      >
       <Plot ticks={ticks}>
         <Columns label="Hourly figures" count={24} active={active} onPick={setActive} name={label} />
         {shown.map((s) => (
@@ -57,6 +65,7 @@ export function HourChart({ weekday, off }: { weekday: Hourly | null; off: Hourl
           return value === null ? null : <Dot key={s.key} x={(active + 0.5) * WIDTH} y={y(value)} color={s.color} />;
         })}
       </Plot>
+      </ChartTip>
       <XAxis labels={AXIS_HOURS.map((h) => ({ at: (h + 0.5) / 24, text: desktop ? `${h}:00` : String(h) }))} />
     </>
   );

@@ -4,7 +4,7 @@ import { weekdayOf } from '../trip/time';
 import type { IndexDay } from './data';
 import type { TrendBar } from './metrics';
 import { makeDay } from './testData';
-import { parseWeather, weatherEffect, weatherForBars, type WeatherDay } from './weather';
+import { comparedDays, parseWeather, temperatureTrend, weatherEffect, weatherForBars, type WeatherDay } from './weather';
 
 const row = (date: string, overrides: Partial<IndexDay> = {}): IndexDay => ({
   date, dayType: weekdayOf(date), reduced: false, minutes: 1440, daytimePickups: 1000, ...overrides,
@@ -21,38 +21,25 @@ function effect(extra: Extra[], dry = DRY) {
     [...dry.map((d) => wx(d)), ...extra.map((e) => wx(e.date, e.rain === undefined ? 5 : e.rain, e.temp === undefined ? 10 : e.temp))],
   );
 }
-const group = (groups: ReturnType<typeof weatherEffect>['rain'], label: string) => groups.find((g) => g.label === label)!;
+const group = (groups: ReturnType<typeof weatherEffect>, label: string) => groups.find((g) => g.label === label)!;
 
-describe('weatherEffect rain groups', () => {
-  it('gives the median change and the middle half', () => {
-    const g = group(effect(NEXT.map((date) => ({ date }))).rain, '2–10 mm');
-    expect([g.days, g.fewDays]).toEqual([5, true]);
-    expect(g.median).toBeCloseTo(-0.2);
-    expect(g.middle![0]).toBeCloseTo(-0.2);
-    expect(g.middle![1]).toBeCloseTo(-0.2);
-  });
-
-  it('interpolates the percentiles', () => {
+describe('weatherEffect', () => {
+  it('gives the median change, with the range of rain the group covers', () => {
     const changes = [500, 600, 700, 800, 900];
-    const g = group(effect(NEXT.map((date, i) => ({ date, day: { daytimePickups: changes[i] } }))).rain, '2–10 mm');
+    const g = group(effect(NEXT.map((date, i) => ({ date, day: { daytimePickups: changes[i] } }))), 'Rain');
+    expect([g.range, g.days]).toEqual(['2–10 mm', 5]);
     expect(g.median).toBeCloseTo(-0.3);
-    expect(g.middle!.map((v) => Math.round(v * 100))).toEqual([-40, -20]);
   });
 
-  it('gives no figure below five days, and drops "few days" from ten', () => {
-    const four = group(effect(NEXT.slice(0, 4).map((date) => ({ date }))).rain, '2–10 mm');
-    expect(four).toEqual({ label: '2–10 mm', days: 4, median: null, middle: null, fewDays: false });
-    const ten = group(effect([...NEXT, ...NEXT.map((_, i) => `2026-10-${26 + i}`)].map((date) => ({ date }))).rain, '2–10 mm');
-    // Dry days 15 or more days back are not references, so only the days that still have five count.
-    expect(ten.days).toBeLessThan(10);
-    const dense = ['2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', ...NEXT].map((date) => ({ date }));
-    expect(group(effect(dense).rain, '2–10 mm')).toMatchObject({ days: 10, fewDays: false });
+  it('gives no figure below five days', () => {
+    const four = group(effect(NEXT.slice(0, 4).map((date) => ({ date }))), 'Rain');
+    expect(four).toEqual({ label: 'Rain', range: '2–10 mm', days: 4, median: null });
   });
 
   it('starts each group at its edge', () => {
-    const { rain } = effect([0.19, 0.2, 2, 10].map((mm, i) => ({ date: NEXT[i], rain: mm })));
+    const rain = effect([0.19, 0.2, 2, 10].map((mm, i) => ({ date: NEXT[i], rain: mm })));
     expect(rain.map((g) => [g.label, g.days])).toEqual([
-      ['Dry (under 0.2 mm)', 11], ['0.2–2 mm', 1], ['2–10 mm', 1], ['10 mm or more', 1],
+      ['Dry', 11], ['Drizzle', 1], ['Rain', 1], ['Heavy rain', 1],
     ]);
   });
 
@@ -64,28 +51,72 @@ describe('weatherEffect rain groups', () => {
     ['unknown rain', { date: '2026-10-19', rain: null }],
     ['unknown temperature', { date: '2026-10-19', temp: null }],
   ])('leaves out %s', (_, extra) => {
-    expect(effect([extra]).rain.map((g) => g.days)).toEqual([10, 0, 0, 0]);
+    expect(effect([extra]).map((g) => g.days)).toEqual([10, 0, 0, 0]);
   });
 
   it('needs five dry days within 14 days, not counting the day itself', () => {
-    const wet = (date: string) => group(effect([{ date }], DRY.slice(0, 5)).rain, '2–10 mm').days; // 5–9 October
+    const wet = (date: string) => group(effect([{ date }], DRY.slice(0, 5)), 'Rain').days; // 5–9 October
     expect(wet('2026-10-19')).toBe(1); // 14 days after the 5th
     expect(wet('2026-10-20')).toBe(0); // the 5th is now 15 days away
     // Five dry days: each has only four others.
-    expect(effect([], DRY.slice(0, 5)).rain[0].days).toBe(0);
+    expect(effect([], DRY.slice(0, 5))[0].days).toBe(0);
   });
 });
 
-describe('weatherEffect temperature groups', () => {
-  it('uses dry days only, and 2 °C counts as colder or warmer', () => {
-    const { temp } = effect([
-      { date: NEXT[0], rain: 0, temp: 8 },
-      { date: NEXT[1], rain: 0, temp: 12 },
-      { date: NEXT[2], rain: 5, temp: 2 },
+describe('comparedDays', () => {
+  it('pairs each day with the pickups of a dry day at that time of year', () => {
+    const days = comparedDays(
+      [...DRY.map((d) => row(d)), row(NEXT[0], { daytimePickups: 800 })],
+      [...DRY.map((d) => wx(d)), wx(NEXT[0], 5)],
+    );
+    expect(days.find((d) => d.date === NEXT[0])).toEqual({
+      date: NEXT[0], rain: 5, pickups: 800, usual: 1000, change: expect.closeTo(-0.2),
+    });
+  });
+});
+
+describe('temperatureTrend', () => {
+  const dates = (from: string, n: number) =>
+    Array.from({ length: n }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
+  const trend = (groups: { from: string; n: number; temp: number; pickups: number }[]) => {
+    const days = groups.flatMap((g) => dates(g.from, g.n).map((date) => ({ ...g, date })));
+    return temperatureTrend(
+      days.map((d) => row(d.date, { dayType: 'mon', daytimePickups: d.pickups })),
+      days.map((d) => wx(d.date, 0, d.temp)),
+    );
+  };
+
+  it('takes dry, complete, ordinary weekdays only', () => {
+    const extra = ['2026-10-24', '2026-10-19', '2026-10-20', '2026-10-21'];
+    const result = temperatureTrend(
+      [row('2026-10-05'), row(extra[0]), row(extra[1]), row(extra[2], { reduced: true }), row(extra[3], { minutes: 100 })],
+      [wx('2026-10-05', 0.1, 12), wx(extra[0]), wx(extra[1], 0.2), wx(extra[2]), wx(extra[3])],
+    );
+    expect(result.days).toEqual([{ date: '2026-10-05', temp: 12, pickups: 1000 }]);
+  });
+
+  it('joins the middle day of each band that has five', () => {
+    const { line } = trend([
+      { from: '2026-10-01', n: 5, temp: 2, pickups: 2000 },
+      { from: '2026-10-10', n: 4, temp: 6, pickups: 2500 },
+      { from: '2026-10-20', n: 5, temp: 14, pickups: 3800 },
     ]);
-    expect(temp.map((g) => [g.label, g.days])).toEqual([
-      ['2 °C or more colder', 1], ['Within 2 °C', 10], ['2 °C or more warmer', 1],
+    expect(line).toEqual([{ temp: 2, pickups: 2000 }, { temp: 14, pickups: 3800 }]);
+  });
+
+  it('leaves the warmest band off the line while it is thin, and says which month it is from', () => {
+    const result = trend([
+      { from: '2026-10-20', n: 5, temp: 14, pickups: 3800 },
+      { from: '2026-09-14', n: 8, temp: 18, pickups: 3400 },
     ]);
+    expect(result.line).toEqual([{ temp: 14, pickups: 3800 }]);
+    expect(result.warmNote).toBe('Warmer days so far are mostly from September.');
+  });
+
+  it('joins the warmest band once it has twenty days', () => {
+    const result = trend([{ from: '2027-06-01', n: 20, temp: 22, pickups: 3000 }]);
+    expect(result.line).toEqual([{ temp: 22, pickups: 3000 }]);
+    expect(result.warmNote).toBeNull();
   });
 });
 

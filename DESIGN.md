@@ -48,7 +48,10 @@ Rain (`#2563a8`) and temperature (`#4e6167`) sit in their own labelled strips un
 
 In `frontend/src/analytics/`:
 - **Card anatomy:** heading, optional `.a-sub` (what the figure shows), the figure, then `.a-foot` / `.a-credit` (what to keep in mind). Prose stops at `72ch`. Reference text (the measurement notes) is a `plain` section without a card face.
-- **Charts:** one tab stop each, arrow keys and Home/End move inside, a dragged finger scrubs. The picked column is read out above the chart and marked in every strip under it. x-axis ticks are drawn like the time slider's.
+- **Charts:** one tab stop each, arrow keys and Home/End move inside, a dragged finger scrubs. x-axis ticks are drawn like the time slider's.
+- **Column charts** (trend, hour): the picked column is read out above the chart and marked in every strip under it.
+- **Dot charts** (weather): no readout; the picked dot is darkened (ringed in accent for the keyboard) only while its box is open. Taller than column charts (`224px`), with a `12px` muted title for each axis and the unit there, not on every tick.
+- **Hover box:** every chart shows the picked figures beside the point on hover, tap or keyboard focus. It goes under a point near the top of a plot so it stays inside it, stays above a bare strip, and closes on Escape, a press elsewhere or a scroll.
 - **Ranked lists:** ruled rows with a muted rank number and a right-aligned figure, like a departure timetable.
 - **Changing the range:** the last figures stay, dimmed, with a running accent line under the filters. They stay mounted (hidden) through errors and empty selections, so choices survive and the map isn't loaded again. Skeletons are for the first load only.
 - **Phones:** the sticky filters are two rows; the date fields sit behind a calendar button unless a custom range is active.

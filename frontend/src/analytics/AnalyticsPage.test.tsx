@@ -177,28 +177,50 @@ describe('AnalyticsPage weather', () => {
   const rows = () => within(section('Weather and usage')).getAllByRole('listitem').map((li) => li.textContent ?? '');
   const row = (label: string) => rows().find((t) => t.startsWith(label))!;
 
-  it('shows each group with its days, the note and the credit', async () => {
+  it('shows each kind of day out of ten usual rides, the notes and the credit', async () => {
     await renderPage(routes());
     const weather = section('Weather and usage');
-    expect(row('2–10 mm')).toMatch(/5 days.*few days/);
-    expect(row('2–10 mm')).toContain('%');
-    expect(row('10 mm or more')).toContain('2 days');
-    expect(row('10 mm or more')).toContain('too few to say');
-    expect(row('10 mm or more')).not.toContain('%');
+    expect(row('Rain')).toMatch(/2–10 mm · 5 days.*\d+ in 10/);
+    expect(row('Heavy rain')).toContain('10 mm or more · 2 days');
+    expect(row('Heavy rain')).toContain('Not enough days yet');
+    expect(row('Heavy rain')).not.toMatch(/\d in 10/);
     expect(weather).toHaveTextContent(
-      'All recorded weekdays, whatever the filter above, without holidays, Christmas week and bridge days. Each day is compared with dry weekdays within two weeks of it. This shows what happened on such days, not proof that the weather caused it.',
+      'Usual means a dry day at that time of year: the middle dry weekday within two weeks of the date.',
     );
+    expect(weather).toHaveTextContent('This shows what happened, not proof that the weather caused it.');
     const credit = within(weather).getByRole('link', { name: 'Vir: ARSO' });
     expect(credit).toHaveAttribute('href', 'https://meteo.arso.gov.si/');
     expect(weather).toHaveTextContent('Ljubljana Bežigrad');
   });
 
+  it('plots every compared day against its rain', async () => {
+    await renderPage(routes());
+    const weather = within(section('Weather and usage'));
+    const chart = within(weather.getByRole('group', { name: 'Weekdays by rain' }));
+    expect(
+      chart.getByRole('button', { name: /^Mon 19 Oct: 3\.4 mm, [\d,]+ pickups\. A dry day then had [\d,]+\./ }),
+    ).toBeInTheDocument();
+    // A day's figures are written out only beside its dot.
+    expect(section('Weather and usage')).not.toHaveTextContent('Mon 19 Oct');
+    act(() => chart.getByRole('button', { name: /^Mon 19 Oct/ }).focus());
+    expect(weather.getByTestId('chart-tip')).toHaveTextContent(/Mon 19 Oct3\.4 mm · [\d,]+ pickups/);
+  });
+
+  it('plots dry weekdays against temperature, one day at a time', async () => {
+    await renderPage(routes());
+    const weather = within(section('Weather and usage'));
+    const days = within(weather.getByRole('group', { name: 'Dry weekdays by temperature' })).getAllByRole('button');
+    expect(days.length).toBeGreaterThan(20);
+    expect(days[0]).toHaveAccessibleName(/: 8 °C, [\d,]+ pickups/);
+    expect(section('Weather and usage')).toHaveTextContent('Mean daytime temperature, °C');
+  });
+
   it('ignores the page filter', async () => {
     const user = userEvent.setup();
     await renderPage(routes());
-    const before = rows();
+    const before = section('Weather and usage').textContent;
     await user.click(screen.getByRole('button', { name: 'Weekends & holidays' }));
-    expect(rows()).toEqual(before);
+    expect(section('Weather and usage').textContent).toBe(before);
   });
 
   it('adds the weather to the trend', async () => {
@@ -207,9 +229,9 @@ describe('AnalyticsPage weather', () => {
     expect(trend).toHaveTextContent('Rain and temperature from 6:00 to 22:00.');
     expect(trend).toHaveTextContent('Weather is known up to 19 Dec 2026.');
     expect(within(trend).getByRole('link', { name: 'Vir: ARSO' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Fri 18 Dec/ }));
+    fireEvent.click(within(trend).getByRole('button', { name: /^Fri 18 Dec/ }));
     expect(trend).toHaveTextContent('0.0 mm rain, 8 °C');
-    fireEvent.click(screen.getByRole('button', { name: /^Mon 21 Dec/ }));
+    fireEvent.click(within(trend).getByRole('button', { name: /^Mon 21 Dec/ }));
     expect(trend).toHaveTextContent('weather unknown');
   });
 
@@ -314,7 +336,7 @@ describe('AnalyticsPage charts', () => {
 
   it('keeps the picked day when the range changes', async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /^Fri 18 Dec/ }));
+    fireEvent.click(within(section('Pickups over time')).getByRole('button', { name: /^Fri 18 Dec/ }));
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-02' } });
     expect(section('Pickups over time')).toHaveTextContent('Fri 18 Dec: 2,000 pickups');
     expect(stops('Pickups over time')[0]).toHaveAccessibleName('Fri 18 Dec: 2,000 pickups');

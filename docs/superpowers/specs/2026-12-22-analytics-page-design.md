@@ -144,11 +144,19 @@ excluded for it; the page says so **[call]**.
 - **Usage change**: daytime pickups divided by the reference days' median, minus 1. This removes most
   of the slow seasonal decline that would otherwise pass for a weather effect.
 - **Rain groups**: under 0.2 mm, 0.2–2, 2–10, 10 mm or more.
-- **Temperature groups**, dry days only: at least 2 °C colder than the reference days' median, within
-  2 °C, at least 2 °C warmer. **[call]**
-- **Group figure**: the median usage change, the middle half of the days (25th–75th percentile) and
-  the number of days. **Fewer than 5 days: no percentage at all**, only the count and
-  `too few to say`. 5 to 9 days: the figure is marked `few days`. **[call]**
+- **Rain figure**: the median usage change, shown as rides out of ten usual ones, with the number of
+  days. **Fewer than 5 days: no figure**, only `Not enough days yet`.
+- **Rain chart**: one dot per day with a reference, rides out of ten against daytime rain. Days under
+  0.2 mm have their own stretch at the left, labelled `Dry`, where the place across means nothing; past
+  it rain is on a square-root scale. Reading a dot gives the date, rain, pickups and the dry-day figure
+  it is compared with.
+- **Dot charts**: a day's figures show only in a box beside its dot (pointer, finger or keyboard);
+  there is no readout sentence above the chart. Both axes have a title. **[call]**
+- **Temperature**: one dot per dry comparison day, daytime pickups against daytime temperature, not
+  compared with neighbouring days, so it shows the whole season. A line joins the median day of each
+  band (under 4, 4–8, 8–12, 12–16, 16 °C or more) that has at least 5 days. The warmest band joins
+  only from 20 days: until then it is mostly late September, and the line would show a drop the data
+  can't support. **[call]**
 
 With this spec's pickup definition, on 69 weekdays to 18 December:
 
@@ -158,9 +166,6 @@ With this spec's pickup definition, on 69 weekdays to 18 December:
 | 0.2–2 mm | 2 | not shown (−10 %) | |
 | 2–10 mm | 8 | −21 % | −29 to −16 % |
 | 10 mm or more | 7 | −54 % | −63 to −44 % |
-| Dry, 2 °C or more colder | 7 | −4 % | −9 to 0 % |
-| Dry, within 2 °C | 32 | 0 % | −3 to +4 % |
-| Dry, 2 °C or more warmer | 13 | +6 % | 0 to +19 % |
 
 This agrees with the earlier exploration. The history covers one autumn only, so it says nothing
 about summer heat.
@@ -331,9 +336,9 @@ GitHub Pages workaround, and Back works.
    (area by size of the net change per day, colour by direction), and the five largest gains and
    losses as text. Net = returns − pickups, over complete station-days, with the same
    half-the-days rule. It follows the page filter **[call]**.
-9. **Weather and usage**: the rain groups and the temperature groups, each with its median change,
-   middle half and number of days. **It does not follow the page filter [call]**: four weeks hold too
-   few rainy days to compare, so it always uses all recorded weekdays and says so.
+9. **Weather and usage**: the rain groups as rows of ten blocks with the rain chart, and the temperature chart. **It
+   does not follow the page filter [call]**: four weeks hold too few rainy days to compare, so it
+   always uses all recorded weekdays and says so.
 10. **How this is measured**: the notes below.
 
 ### Copy the page must carry
@@ -350,9 +355,11 @@ GitHub Pages workaround, and Back works.
 
 - Beside the trend: `Rain and temperature from 6:00 to 22:00.` and, when weather ends before the
   selected range does, `Weather is known up to 20 Dec 2026.`
-- Under Weather and usage: `All recorded weekdays, whatever the filter above, without holidays,
-  Christmas week and bridge days. Each day is compared with dry weekdays within two weeks of it. This
-  shows what happened on such days, not proof that the weather caused it.`
+- Under Weather and usage: `Pickups from 6:00 to 22:00 on all recorded weekdays, whatever the filter
+  above. No holidays, Christmas week or bridge days. This shows what happened, not proof that the
+  weather caused it.` Under the rain rows: `Usual means a dry day at that time of year: the middle dry
+  weekday within two weeks of the date.` Under the temperature chart: `Daylight changes with the season
+  too, so not all of the difference is the temperature.`
 - Wherever weather is shown: `Vir: ARSO`, linked to `https://meteo.arso.gov.si/`, with
   `Ljubljana Bežigrad`.
 

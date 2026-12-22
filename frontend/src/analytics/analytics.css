@@ -542,6 +542,7 @@
   height: 40px;
   margin-left: var(--a-axis);
   overflow: visible;
+  touch-action: pan-y;
 }
 
 /* ---- Rankings and the gain/loss lists ---- */
@@ -649,11 +650,33 @@
 /* ---- Weather ---- */
 .a-effects {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 20px 32px;
+  gap: 24px;
+}
+
+.a-effects > div {
+  min-width: 0;
+}
+
+.a-effects > div + div {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.a-card .a-effects h3 {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.a-card .a-lead {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 
 .a-groups {
+  max-width: 620px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -661,60 +684,155 @@
 }
 
 .a-groups li {
-  padding: 7px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 4.5em;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 8px 0;
   border-top: 1px solid var(--line-subtle);
-}
-
-.a-groups b,
-.a-unsaid {
-  float: right;
-}
-
-.a-unsaid {
-  color: var(--muted);
-}
-
-.a-zero {
-  position: relative;
-  display: block;
-  height: 8px;
-  margin: 6px 0 5px;
-  background: var(--surface-track);
-  border-radius: 2px;
-}
-
-.a-zero::after {
-  content: '';
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
-  width: 1px;
-  background: var(--muted);
-}
-
-.a-zero-none {
-  background: transparent;
-  border-bottom: 1px dashed var(--line);
-  height: 4px;
-  margin: 6px 0 9px;
-}
-
-.a-zero-none::after {
-  content: none;
-}
-
-.a-zero span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: var(--ink-shell-soft);
 }
 
 .a-groups small {
   display: block;
   color: var(--muted);
   font-size: 12px;
+}
+
+.a-unsaid {
+  grid-column: 2 / -1;
+  color: var(--muted);
+}
+
+.a-ten {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.a-ten i {
+  height: 16px;
+  background: var(--surface-track);
+  border-radius: 3px;
+}
+
+.a-ten .a-ride {
+  background: var(--ink-shell-soft);
+}
+
+.a-rides {
+  justify-self: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A dot chart's two axis titles: what goes up, above it; what goes across, under its ticks. */
+.a-card .a-axis-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.a-card .a-foot + .a-scatter {
+  margin-top: 20px;
+}
+
+.a-card .a-axis-x {
+  margin: 2px 0 0;
+  padding-left: var(--a-axis);
+  text-align: center;
+}
+
+/* Taller than the other charts: the dots need the room to stay apart. */
+.a-scatter .a-plot {
+  height: 224px;
+}
+
+/* The dot itself is the mark; a column behind it would be as wide as the gap to the next dot. */
+.a-scatter .a-col .a-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+/* Where the dry days end and the rain scale starts. */
+.a-split {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.a-tipped:not(.a-open) .a-picked {
+  display: none;
+}
+
+/* On its own: a browser without :has would drop the whole list, and the rule above with it. */
+.a-scatter-plot:not(:has(.a-col:focus-visible)) .a-ring {
+  display: none;
+}
+
+.a-dot.a-ring {
+  stroke-width: 18;
+}
+
+.a-dot.a-halo {
+  stroke-width: 14;
+}
+
+.a-picked .a-dot:last-child {
+  stroke-width: 10;
+}
+
+.a-tipped {
+  position: relative;
+}
+
+/* Pointers pick the nearest dot, not the column they are over. */
+.a-scatter-plot .a-col {
+  pointer-events: none;
+}
+
+/* The plot's drawing area: past the tick labels, below the room for the top one. */
+.a-tip-area {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  bottom: 0;
+  left: var(--a-axis);
+  pointer-events: none;
+}
+
+.a-tip {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popup);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.a-tip span {
+  display: block;
+}
+
+.a-tip span:first-child {
+  font-weight: 700;
+}
+
+.a-strip-tip .a-tip-area {
+  top: 0;
+}
+
+.a-day {
+  opacity: 0.7; /* 3:1 on the card, and overlapping dots still show */
+}
+
+.a-trend {
+  color: var(--ink-shell);
 }
 
 /* Too narrow for five figures in a row: two columns, the last one across both. */
@@ -842,6 +960,20 @@
 
   .a-hours {
     min-height: 0;
+  }
+
+  /* The ten blocks get their own line. */
+  .a-groups li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .a-ten {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .a-unsaid {
+    grid-column: 1 / -1;
   }
 
   .a-hours .a-legend {

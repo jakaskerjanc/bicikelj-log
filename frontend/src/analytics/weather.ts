@@ -13,15 +13,24 @@ export interface WeatherDay {
 }
 
 export const DRY_MM = 0.2;
-export const RAIN_EDGES = [0.2, 2, 10];
-export const TEMP_STEP_C = 2;
 export const REFERENCE_DAYS = 14;
 export const MIN_REFERENCE = 5;
 export const MIN_GROUP = 5;
-export const FEW_DAYS = 10;
+/** The warmest temperature band joins the trend line only once it holds more than one short spell. */
+export const MIN_WARM = 20;
 
-const RAIN_LABELS = ['Dry (under 0.2 mm)', '0.2–2 mm', '2–10 mm', '10 mm or more'];
-const TEMP_LABELS = ['2 °C or more colder', 'Within 2 °C', '2 °C or more warmer'];
+const RAIN_GROUPS = [
+  { label: 'Dry', range: 'under 0.2 mm', from: 0 },
+  { label: 'Drizzle', range: '0.2–2 mm', from: DRY_MM },
+  { label: 'Rain', range: '2–10 mm', from: 2 },
+  { label: 'Heavy rain', range: '10 mm or more', from: 10 },
+];
+/** Lower edges of the temperature bands, in °C. */
+const TEMP_BANDS = [-Infinity, 4, 8, 12, 16];
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 const isValue = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
 
@@ -62,64 +71,99 @@ export function weatherForBars(
 
 export interface EffectGroup {
   label: string;
+  /** The daytime rain the group covers. */
+  range: string;
   days: number;
-  /** Change in daytime pickups against comparable dry days; null with too few days. */
+  /** Median change in daytime pickups against comparable dry days; null with too few days. */
   median: number | null;
-  /** 25th and 75th percentile. */
-  middle: [number, number] | null;
-  fewDays: boolean;
 }
 
-/** Linear interpolation between the two nearest values of a sorted list. */
-function percentile(sorted: number[], p: number): number {
-  const at = (sorted.length - 1) * p;
-  const low = Math.floor(at);
-  return sorted[low] + (sorted[Math.ceil(at)] - sorted[low]) * (at - low);
+/** `values` must not be empty. */
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = (sorted.length - 1) / 2;
+  return (sorted[Math.floor(at)] + sorted[Math.ceil(at)]) / 2;
 }
 
-const median = (values: number[]) => percentile([...values].sort((a, b) => a - b), 0.5);
-
-function toGroup(label: string, changes: number[]): EffectGroup {
-  const days = changes.length;
-  if (days < MIN_GROUP) return { label, days, median: null, middle: null, fewDays: false };
-  const sorted = [...changes].sort((a, b) => a - b);
-  return {
-    label,
-    days,
-    median: percentile(sorted, 0.5),
-    middle: [percentile(sorted, 0.25), percentile(sorted, 0.75)],
-    fewDays: days < FEW_DAYS,
-  };
-}
-
-/** How daytime pickups on recorded weekdays differed from dry weekdays around them, by rain and temperature. */
-export function weatherEffect(index: IndexDay[], weather: WeatherDay[]): { rain: EffectGroup[]; temp: EffectGroup[] } {
+/** Complete ordinary weekdays with known weather: no weekends, holidays, Christmas week or bridge days. */
+function ordinaryDays(index: IndexDay[], weather: WeatherDay[]) {
   const byDate = new Map(weather.map((w) => [w.date, w]));
-  const comparison = index.flatMap((d) => {
+  return index.flatMap((d) => {
     const w = byDate.get(d.date);
     const weekday = d.dayType !== 'sat' && d.dayType !== 'sun' && d.dayType !== 'holiday';
     if (!weekday || d.reduced || d.minutes < COMPLETE_MINUTES || !w || w.rain === null || w.temp === null) return [];
     return [{ date: d.date, pickups: d.daytimePickups, rain: w.rain, temp: w.temp }];
   });
-  const dry = comparison.filter((d) => d.rain < DRY_MM);
-  const compared = comparison.flatMap((day) => {
+}
+
+export interface ComparedDay {
+  date: string;
+  rain: number;
+  pickups: number;
+  /** Pickups of a dry day at that time of year: the middle dry weekday within REFERENCE_DAYS either side. */
+  usual: number;
+  /** pickups / usual − 1. */
+  change: number;
+}
+
+/** Ordinary weekdays with enough dry weekdays around them to compare against. */
+export function comparedDays(index: IndexDay[], weather: WeatherDay[]): ComparedDay[] {
+  const days = ordinaryDays(index, weather);
+  const dry = days.filter((d) => d.rain < DRY_MM);
+  return days.flatMap((day) => {
     const from = addDays(day.date, -REFERENCE_DAYS);
     const to = addDays(day.date, REFERENCE_DAYS);
     const reference = dry.filter((d) => d !== day && d.date >= from && d.date <= to);
     if (reference.length < MIN_REFERENCE) return [];
     const usual = median(reference.map((d) => d.pickups));
     if (!usual) return [];
-    // Rounded so that exactly 2 °C is not lost to binary fractions.
-    const warmer = Math.round((day.temp - median(reference.map((d) => d.temp))) * 100) / 100;
-    return [{ rain: day.rain, warmer, change: day.pickups / usual - 1 }];
+    return [{ date: day.date, rain: day.rain, pickups: day.pickups, usual, change: day.pickups / usual - 1 }];
   });
-  const changes = (of: typeof compared) => of.map((d) => d.change);
-  const rainGroup = (mm: number) => RAIN_EDGES.filter((edge) => mm >= edge).length;
-  const tempGroup = (warmer: number) => (warmer <= -TEMP_STEP_C ? 0 : warmer >= TEMP_STEP_C ? 2 : 1);
-  return {
-    rain: RAIN_LABELS.map((label, i) => toGroup(label, changes(compared.filter((d) => rainGroup(d.rain) === i)))),
-    temp: TEMP_LABELS.map((label, i) =>
-      toGroup(label, changes(compared.filter((d) => d.rain < DRY_MM && tempGroup(d.warmer) === i))),
-    ),
-  };
+}
+
+/** How daytime pickups on recorded weekdays differed from dry weekdays around them, by rain. */
+export function weatherEffect(index: IndexDay[], weather: WeatherDay[]): EffectGroup[] {
+  const compared = comparedDays(index, weather);
+  return RAIN_GROUPS.map(({ label, range, from }, i) => {
+    const to = RAIN_GROUPS[i + 1]?.from ?? Infinity;
+    const changes = compared.filter((d) => d.rain >= from && d.rain < to).map((d) => d.change);
+    return { label, range, days: changes.length, median: changes.length < MIN_GROUP ? null : median(changes) };
+  });
+}
+
+export interface TemperatureTrend {
+  /** Dry weekdays, coldest first. */
+  days: { date: string; temp: number; pickups: number }[];
+  /** The middle day of each temperature band with enough days, coldest first. */
+  line: { temp: number; pickups: number }[];
+  /** Why the line stops short of the warmest days. */
+  warmNote: string | null;
+}
+
+export function temperatureTrend(index: IndexDay[], weather: WeatherDay[]): TemperatureTrend {
+  const days = ordinaryDays(index, weather)
+    .filter((d) => d.rain < DRY_MM)
+    .map(({ date, temp, pickups }) => ({ date, temp, pickups }))
+    .sort((a, b) => a.temp - b.temp);
+  const bands = TEMP_BANDS.map((from, i) => days.filter((d) => d.temp >= from && d.temp < (TEMP_BANDS[i + 1] ?? Infinity)));
+  const warm = bands[bands.length - 1];
+  const joined = (band: typeof days) => band.length >= (band === warm ? MIN_WARM : MIN_GROUP);
+  const line = bands.filter(joined).map((band) => ({
+    temp: median(band.map((d) => d.temp)),
+    pickups: median(band.map((d) => d.pickups)),
+  }));
+  let warmNote: string | null = null;
+  if (warm.length && !joined(warm)) {
+    const counts = new Map<number, number>();
+    for (const d of warm) {
+      const month = Number(d.date.slice(5, 7)) - 1;
+      counts.set(month, (counts.get(month) ?? 0) + 1);
+    }
+    const [month, n] = [...counts].sort((a, b) => b[1] - a[1])[0];
+    warmNote =
+      n * 2 > warm.length
+        ? `Warmer days so far are mostly from ${MONTH_NAMES[month]}.`
+        : 'There are too few warmer days yet to draw the line further.';
+  }
+  return { days, line, warmNote };
 }

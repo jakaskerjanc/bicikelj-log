@@ -17,21 +17,30 @@ export function yAxis(max: number) {
   return { y: (value: number) => scale(value) ?? CHART_H, ticks: [top, top / 2, 0] };
 }
 
-/** `ticks` are the top, middle and bottom of the axis. */
-export function Plot({ ticks, children }: { ticks: number[]; children: ReactNode }) {
+/** `ticks` are the top, middle and bottom of the axis, unless `top` says where the axis ends. */
+export function Plot({ ticks, top = ticks[0], children }: { ticks: number[]; top?: number; children: ReactNode }) {
+  const at = (tick: number) => 1 - tick / top;
+  const lineY = (tick: number) => Math.min(CHART_H - 0.5, Math.max(0.5, at(tick) * CHART_H));
   return (
     <div className="a-plot">
       <div className="a-ticks" aria-hidden="true">
-        {ticks.map((t, i) => (
-          <span key={t} style={{ top: `${i * 50}%` }}>
+        {ticks.map((t) => (
+          <span key={t} style={{ top: `${at(t) * 100}%` }}>
             {formatCount(t)}
           </span>
         ))}
       </div>
       <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none">
-        <line className="chart-guide" x1={0} y1={0.5} x2={CHART_W} y2={0.5} />
-        <line className="chart-guide" x1={0} y1={CHART_H / 2} x2={CHART_W} y2={CHART_H / 2} />
-        <line className="chart-base" x1={0} y1={CHART_H - 0.5} x2={CHART_W} y2={CHART_H - 0.5} />
+        {ticks.map((t) => (
+          <line
+            key={t}
+            className={t ? 'chart-guide' : 'chart-base'}
+            x1={0}
+            y1={lineY(t)}
+            x2={CHART_W}
+            y2={lineY(t)}
+          />
+        ))}
         {children}
       </svg>
     </div>
@@ -39,8 +48,8 @@ export function Plot({ ticks, children }: { ticks: number[]; children: ReactNode
 }
 
 /** A dot that stays round although the SVG is stretched. */
-export function Dot({ x, y, color }: { x: number; y: number; color: string }) {
-  return <line className="a-dot" x1={x} y1={y} x2={x} y2={y} stroke={color} />;
+export function Dot({ x, y, color, className }: { x: number; y: number; color: string; className?: string }) {
+  return <line className={className ? `a-dot ${className}` : 'a-dot'} x1={x} y1={y} x2={x} y2={y} stroke={color} />;
 }
 
 interface ColumnsProps {
@@ -58,7 +67,7 @@ interface ColumnsProps {
   slot?: (index: number) => { x: number; width: number };
 }
 
-/** Equal-width columns across the plot: one tab stop, arrows move between them, a dragged finger scrubs. */
+/** Columns across the plot: one tab stop, arrows move between them, a dragged finger scrubs. */
 export function Columns({ label, count, active, onPick, name, description, mark, slot }: ColumnsProps) {
   const place = slot ?? ((i: number) => ({ x: (i * CHART_W) / count, width: CHART_W / count }));
   const onKeyDown = (index: number) => (e: KeyboardEvent<SVGGElement>) => {
@@ -86,8 +95,10 @@ export function Columns({ label, count, active, onPick, name, description, mark,
     const svg = e.currentTarget.ownerSVGElement;
     const box = svg?.getBoundingClientRect();
     if (!box?.width) return;
-    const at = Math.floor(((e.clientX - box.left) / box.width) * count);
-    onPick(Math.min(count - 1, Math.max(0, at)));
+    const x = ((e.clientX - box.left) / box.width) * CHART_W;
+    let at = 0;
+    while (at < count - 1 && x >= place(at).x + place(at).width) at++;
+    onPick(at);
   };
   return (
     <g role="group" aria-label={label} onPointerMove={onPointerMove}>
