@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { CHART_H, CHART_W, Columns, Dot, Plot, XAxis } from './chart';
+import { CHART_H, CHART_W, XAxis } from './chart';
 import { formatCount, formatDay } from './format';
+import { Scatter } from './Scatter';
 import { DRY_MM, type ComparedDay } from './weather';
 
-const COLOR = '#0f7a5a';
 const MM_TICKS = [0, 2, 5, 10, 20, 30, 50, 75, 100];
 /** The dry days share the start of the axis, up to where drizzle begins. */
 const DRY_SPREAD = 0.85;
@@ -24,33 +24,31 @@ export function RainChart({ days }: { days: ComparedDay[] }) {
   const rides = sorted.map((d) => 10 * (1 + d.change));
   const top = Math.max(14, Math.ceil(Math.max(...rides)));
   const y = (value: number) => CHART_H * (1 - value / top);
-  // Each day answers from halfway to the day before it to halfway to the next.
-  const edge = (i: number) => (i <= 0 ? 0 : i >= sorted.length ? CHART_W : (x[i - 1] + x[i]) / 2);
-  const name = (i: number) => {
-    const d = sorted[i];
-    return `${formatDay(d.date)}: ${d.rain.toFixed(1)} mm, ${formatCount(d.pickups)} pickups. A dry day then had ${formatCount(d.usual)}.`;
-  };
+  const points = sorted.map((d, i) => {
+    const mm = `${d.rain.toFixed(1)} mm`;
+    const pickups = `${formatCount(d.pickups)} pickups`;
+    const usual = `A dry day then had ${formatCount(d.usual)}`;
+    return {
+      id: d.date,
+      x: x[i],
+      y: y(rides[i]),
+      name: `${formatDay(d.date)}: ${mm}, ${pickups}. ${usual}.`,
+      tip: [formatDay(d.date), `${mm} · ${pickups}`, usual],
+    };
+  });
 
   return (
     <div className="a-scatter">
       <p className="a-sub">Rides for every 10 on a dry day at that time of year, one dot per weekday.</p>
-      <p className="a-readout">{name(active)}</p>
-      <Plot ticks={[10, 5, 0]} top={top}>
-        <Columns
-          label="Weekdays by rain"
-          count={sorted.length}
-          active={active}
-          onPick={(i) => setPicked(sorted[i].date)}
-          name={name}
-          slot={(i) => ({ x: edge(i), width: edge(i + 1) - edge(i) })}
-        />
-        {sorted.map((d, i) => (
-          <g key={d.date} className="a-day">
-            <Dot x={x[i]} y={y(rides[i])} color={COLOR} />
-          </g>
-        ))}
-        <Dot x={x[active]} y={y(rides[active])} color="#1b2e35" />
-      </Plot>
+      <p className="a-readout">{points[active].name}</p>
+      <Scatter
+        label="Weekdays by rain"
+        points={points}
+        active={sorted[active].date}
+        onPick={setPicked}
+        ticks={[10, 5, 0]}
+        top={top}
+      />
       <XAxis
         labels={MM_TICKS.filter((mm) => mm < max).map((mm) => ({ at: scale(mm) / CHART_W, text: `${mm} mm` }))}
       />

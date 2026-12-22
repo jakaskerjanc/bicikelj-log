@@ -722,6 +722,46 @@
   fill: transparent;
 }
 
+.a-scatter-plot {
+  position: relative;
+}
+
+/* Pointers pick the nearest dot, not the column they are over. */
+.a-scatter-plot .a-col {
+  pointer-events: none;
+}
+
+/* The plot's drawing area: past the tick labels, below the room for the top one. */
+.a-tip-area {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  bottom: 0;
+  left: var(--a-axis);
+  pointer-events: none;
+}
+
+.a-tip {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popup);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.a-tip span {
+  display: block;
+}
+
+.a-tip span:first-child {
+  font-weight: 700;
+}
+
 .a-day {
   opacity: 0.55;
 }
