@@ -28,6 +28,8 @@ export function makeProfile(day: Day, overrides: Partial<Profile> = {}): Profile
 
 /** Route value that makes mockFetch answer HTTP 500. */
 export const FAIL = Symbol('fail');
+/** Route value that makes mockFetch answer HTTP 404. */
+export const NOT_FOUND = Symbol('not found');
 export type Routes = Record<string, unknown>;
 
 export function allRoutes(): Routes {
@@ -54,6 +56,7 @@ function routeKey(url: string): string {
 export function mockFetch(routes: Routes) {
   const fn = vi.fn(async (input: RequestInfo | URL) => {
     const body = routes[routeKey(String(input))];
+    if (body === NOT_FOUND) return new Response('not found', { status: 404 });
     if (body === undefined || body === FAIL) return new Response('error', { status: 500 });
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });

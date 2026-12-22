@@ -1,3 +1,6 @@
+import { META } from '../test/fixtures';
+import type { Routes } from '../test/fixtures';
+import { weekdayOf } from '../trip/time';
 import type { AnalyticsDay, DayType, StationDay } from './data';
 
 const hours = (values: Record<number, number> = {}) => Array.from({ length: 24 }, (_, h) => values[h] ?? 0);
@@ -38,4 +41,30 @@ export function makeMonthDoc(month: string, days: AnalyticsDay[]) {
       ...Object.fromEntries(COLUMNS.map((c) => [c, stations.map((id) => byId[id]?.[c] ?? null)])),
     })),
   };
+}
+
+/** meta.json, the index and the month files for these days. */
+export function analyticsRoutes(days: AnalyticsDay[]): Routes {
+  const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
+  const months = [...new Set(sorted.map((d) => d.date.slice(0, 7)))];
+  return {
+    'meta.json': META,
+    'index.json': {
+      first: sorted[0].date,
+      last: sorted[sorted.length - 1].date,
+      months,
+      days: sorted.map((d) => ({ date: d.date, day_type: d.dayType, reduced: false, minutes: 1440, daytime_pickups: 2 })),
+    },
+    ...Object.fromEntries(months.map((m) => [`${m}.json`, makeMonthDoc(m, sorted.filter((d) => d.date.startsWith(m)))])),
+  };
+}
+
+/** A complete day for every date in from..to, typed by its weekday. */
+export function makeDays(from: string, to: string): AnalyticsDay[] {
+  const days: AnalyticsDay[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    days.push(makeDay(date, weekdayOf(date)));
+  }
+  return days;
 }

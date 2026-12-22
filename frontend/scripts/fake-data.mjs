@@ -81,4 +81,73 @@ historyDays.forEach((date, d) => {
 });
 writeFileSync(new URL('history/index.json', OUT), JSON.stringify({ days: historyDays }));
 
+// Monthly analytics files for the last 120 days: commuter peaks on weekdays, a flat midday hump on
+// weekends, one partial day, one absent day, and one station that did not exist for the first 60 days.
+const localDate = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Ljubljana' });
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const summaries = [];
+for (let n = 120; n >= 1; n--) {
+  if (n === 40) continue; // absent
+  const date = localDate(Date.now() - n * 86_400_000);
+  const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const weekend = weekday >= 5;
+  const partial = n === 10;
+  const covered = (h) => !partial || h < 13;
+  const bump = (h, at, width) => Math.exp(-((h - at) ** 2) / width);
+  const demand = (h) => (weekend ? 1.6 * bump(h, 13, 18) : 2.5 * bump(h, 8, 2) + 3 * bump(h, 16.5, 4) + 0.3 * bump(h, 12, 30));
+  const flow = (h) => (weekend ? 0 : bump(h, 8, 2) - bump(h, 16.5, 3));
+  const rows = stations.map((s, i) => {
+    if (i === STATIONS - 1 && n > 60) return null;
+    const busy = (0.3 + 1.7 * ((i * 37) % STATIONS) / STATIONS) * (1 + 0.15 * Math.sin(n + i));
+    const direction = i % 2 ? -1 : 1;
+    const pickups = HOURS.map((h) => (covered(h) ? Math.round(busy * demand(h) * (1 - 0.4 * direction * flow(h))) : 0));
+    const returns = HOURS.map((h) => (covered(h) ? Math.round(busy * demand(h) * (1 + 0.4 * direction * flow(h))) : 0));
+    const polls = partial ? 84 : 192;
+    return {
+      pickups,
+      returns,
+      added: (i + n) % 29 === 0 ? 9 : 0,
+      removed: (i + n) % 31 === 0 ? 10 : 0,
+      steps: partial ? 156 : 287,
+      polls,
+      empty: Math.round(polls * clamp01(0.3 * Math.sin(i * 1.7) - 0.05)),
+      full: Math.round(polls * clamp01(0.3 * Math.cos(i * 2.3) - 0.05)),
+    };
+  });
+  summaries.push({
+    date,
+    day_type: date === holiday ? 'holiday' : DAYS[weekday],
+    reduced: false,
+    intervals: partial ? 156 : 287,
+    minutes: HOURS.map((h) => (covered(h) ? 60 : 0)),
+    rows,
+  });
+}
+
+mkdirSync(new URL('analytics/', OUT), { recursive: true });
+const months = [...new Set(summaries.map((d) => d.date.slice(0, 7)))];
+const COLUMNS = ['pickups', 'returns', 'added', 'removed', 'steps', 'polls', 'empty', 'full'];
+for (const month of months) {
+  const days = summaries
+    .filter((d) => d.date.startsWith(month))
+    .map(({ rows, ...day }) => ({ ...day, ...Object.fromEntries(COLUMNS.map((c) => [c, rows.map((r) => r?.[c] ?? null)])) }));
+  writeFileSync(new URL(`analytics/${month}.json`, OUT), JSON.stringify({ month, stations: stations.map((s) => s.id), days }));
+}
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+writeFileSync(
+  new URL('analytics/index.json', OUT),
+  JSON.stringify({
+    first: summaries[0].date,
+    last: summaries.at(-1).date,
+    months,
+    days: summaries.map((d) => ({
+      date: d.date,
+      day_type: d.day_type,
+      reduced: d.reduced,
+      minutes: sum(d.minutes),
+      daytime_pickups: sum(d.rows.map((r) => (r ? sum(r.pickups.slice(6, 22)) : 0))),
+    })),
+  }),
+);
+
 console.log(`wrote ${DAYS.length + 1} files to ${OUT.pathname}`);
