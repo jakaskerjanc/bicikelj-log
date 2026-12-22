@@ -72,6 +72,22 @@ describe('AnalyticsPage', () => {
     expect(pressed()).toEqual(['Weekdays']);
   });
 
+  it('leaves a half-typed date alone, and clamps it on leaving the field', async () => {
+    await renderPage();
+    const from = screen.getByLabelText('From') as HTMLInputElement;
+    // what a browser reports after the first digit of a year typed by hand
+    fireEvent.change(from, { target: { value: '0002-11-24' } });
+    expect(from.value).toBe('0002-11-24');
+    expect(counted()).toContain('24 Nov 2026 to 21 Dec 2026');
+
+    fireEvent.change(from, { target: { value: '2026-12-02' } });
+    expect(counted()).toContain('2 Dec 2026 to 21 Dec 2026');
+
+    fireEvent.change(from, { target: { value: '2020-01-01' } });
+    fireEvent.blur(from);
+    await waitFor(() => expect(from.value).toBe('2026-09-11'));
+  });
+
   it('limits the date fields to the published days', async () => {
     await renderPage();
     for (const label of ['From', 'To']) {

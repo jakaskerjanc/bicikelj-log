@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AnalyticsIndex } from './data';
 import { activePreset, presetRange, withFrom, withTo, type DateRange, type DayFilter, type Preset } from './range';
 
@@ -13,6 +14,46 @@ const DAY_FILTERS: { filter: DayFilter; label: string }[] = [
   { filter: 'off', label: 'Weekends & holidays' },
 ];
 
+interface DateFieldProps {
+  label: string;
+  value: string;
+  index: AnalyticsIndex;
+  onPick: (date: string) => void;
+}
+
+/**
+ * A date typed by hand passes through values like year 0002, so only a published date is applied while typing;
+ * anything else is clamped when the field is left.
+ */
+function DateField({ label, value, index, onPick }: DateFieldProps) {
+  const [draft, setDraft] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(value);
+  }
+  return (
+    <label className="a-date">
+      <span>{label}</span>
+      <input
+        type="date"
+        value={draft}
+        min={index.first}
+        max={index.last}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          if (next >= index.first && next <= index.last) onPick(next);
+        }}
+        onBlur={() => {
+          setDraft(value);
+          if (draft && draft !== value) onPick(draft);
+        }}
+      />
+    </label>
+  );
+}
+
 interface Props {
   index: AnalyticsIndex;
   range: DateRange;
@@ -23,18 +64,6 @@ interface Props {
 
 export function Filters({ index, range, filter, onRange, onFilter }: Props) {
   const preset = activePreset(range, index);
-  const dateField = (label: string, value: string, change: (date: string) => DateRange) => (
-    <label className="a-date">
-      <span>{label}</span>
-      <input
-        type="date"
-        value={value}
-        min={index.first}
-        max={index.last}
-        onChange={(e) => onRange(change(e.target.value))}
-      />
-    </label>
-  );
   return (
     <div className="a-filters">
       <div className="a-wrap">
@@ -46,8 +75,8 @@ export function Filters({ index, range, filter, onRange, onFilter }: Props) {
           ))}
         </div>
         <div className="a-dates">
-          {dateField('From', range.from, (d) => withFrom(range, d, index))}
-          {dateField('To', range.to, (d) => withTo(range, d, index))}
+          <DateField label="From" value={range.from} index={index} onPick={(d) => onRange(withFrom(range, d, index))} />
+          <DateField label="To" value={range.to} index={index} onPick={(d) => onRange(withTo(range, d, index))} />
         </div>
         <div className="segmented" role="group" aria-label="Days">
           {DAY_FILTERS.map((f) => (
