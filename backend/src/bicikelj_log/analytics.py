@@ -9,9 +9,12 @@ Columns: pickups, returns ([24] per station), added, removed (restocked bikes), 
 full (06:00-22:00 counts). null = the station is not in that day's history file. Input is one
 history file (history.day_document); the definitions are in the analytics page spec.
 """
-from datetime import datetime
+import time
+from datetime import datetime, timedelta, timezone
 
 from .daytypes import day_type, special_day
+from .log import log
+from .storage import ANALYTICS_PREFIX, HISTORY_PREFIX, PublicStore
 from .typical import TZ
 
 MAX_INTERVAL_S = 600
@@ -106,3 +109,55 @@ def month_document(month: str, summaries: list[dict]) -> dict:
             day[column] = [summary["stations"].get(sid, {}).get(column) for sid in ids]
         days.append(day)
     return {"month": month, "stations": ids, "days": days}
+
+
+def publish_month(public: PublicStore, month: str) -> int:
+    """Rebuild one month from its published history files; returns the number of days written."""
+    summaries = []
+    for day in public.history_days():
+        if not day.isoformat().startswith(month):
+            continue
+        doc = public.read_json(f"{HISTORY_PREFIX}{day.isoformat()}")  # one at a time, to stay small
+        if doc is not None:
+            summaries.append(day_summary(doc))
+    if summaries:
+        public.publish_json(f"{ANALYTICS_PREFIX}{month}", month_document(month, summaries))
+    return len(summaries)
+
+
+def publish_analytics_index(public: PublicStore) -> None:
+    """Built from every published month, so it never lists a missing one."""
+    months = public.published_months(ANALYTICS_PREFIX)
+    rows = []
+    for month in months:
+        for day in public.read_json(f"{ANALYTICS_PREFIX}{month}")["days"]:
+            rows.append({
+                "date": day["date"],
+                "day_type": day["day_type"],
+                "reduced": day["reduced"],
+                "minutes": sum(day["minutes"]),
+                "daytime_pickups": sum(sum(hours[h] for h in DAYTIME) for hours in day["pickups"] if hours),
+            })
+    if not rows:
+        raise ValueError("no published months; index not written")
+    public.publish_json(f"{ANALYTICS_PREFIX}index", {
+        "first": rows[0]["date"], "last": rows[-1]["date"], "months": months, "days": rows,
+    })
+
+
+def publish_current_month(public: PublicStore, *, now: datetime) -> int:
+    """The nightly step: the month that contains yesterday, then the index."""
+    start = time.monotonic()
+    month = (now.astimezone(TZ).date() - timedelta(days=1)).isoformat()[:7]
+    days = 0
+    error = None
+    try:
+        days = publish_month(public, month)
+        if not days:
+            raise ValueError("no history for the month; nothing published")
+        publish_analytics_index(public)
+    except Exception as e:  # noqa: BLE001 - top-level guard, reported through the exit code
+        error = str(e)
+    log(ts=now.astimezone(timezone.utc).isoformat(), ok=error is None, analytics_month=month,
+        analytics_days=days, duration_ms=round((time.monotonic() - start) * 1000), error=error)
+    return 0 if error is None else 1

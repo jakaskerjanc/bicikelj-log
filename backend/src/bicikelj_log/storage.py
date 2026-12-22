@@ -1,5 +1,6 @@
 import gzip
 import json
+import re
 from datetime import date
 
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
@@ -10,6 +11,7 @@ from .config import Config, ContainerTarget
 INFO_PREFIX = "station_information/"
 PUBLIC_PREFIX = "v1/"
 HISTORY_PREFIX = "history/"  # under PUBLIC_PREFIX
+ANALYTICS_PREFIX = "analytics/"
 PUBLIC_CONTENT_SETTINGS = ContentSettings(
     content_type="application/json",
     content_encoding="gzip",
@@ -131,3 +133,17 @@ class PublicStore:
             except ValueError:  # index.json
                 continue
         return sorted(days)
+
+    def read_json(self, name: str) -> dict | None:
+        """A published document, or None if it doesn't exist."""
+        try:
+            body = self._cc.get_blob_client(public_blob_path(name)).download_blob(decompress=False).readall()
+        except ResourceNotFoundError:
+            return None
+        return json.loads(gzip.decompress(body))
+
+    def published_months(self, prefix: str) -> list[str]:
+        """The YYYY-MM of every published {prefix}YYYY-MM.json, ascending."""
+        start = PUBLIC_PREFIX + prefix
+        names = (b.name.removeprefix(start).removesuffix(".json") for b in self._cc.list_blobs(name_starts_with=start))
+        return sorted(n for n in names if re.fullmatch(r"\d{4}-\d{2}", n))

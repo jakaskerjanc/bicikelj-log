@@ -1,4 +1,5 @@
-from datetime import datetime
+import json
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -82,3 +83,65 @@ def test_month_document_aligns_columns_and_marks_absent_stations():
     assert doc["days"][1]["returns"][1][8] == 1
     assert set(doc["days"][0]) == {"date", "day_type", "reduced", "intervals", "minutes", "pickups", "returns",
                                    "added", "removed", "steps", "polls", "empty", "full"}
+
+
+NOW = datetime(2026, 9, 22, 1, 30, tzinfo=timezone.utc)
+
+
+class FakePublic:
+    def __init__(self, history=(), docs=()):
+        docs = list(docs) or [day_doc([5, 4], day=d, start=f"{d}T08:00:00+02:00") for d in history]
+        self.docs = {f"history/{d['date']}": d for d in docs}
+        self.order = []
+
+    def publish_json(self, name, doc):
+        self.docs[name] = doc
+        self.order.append(name)
+
+    def read_json(self, name):
+        return self.docs.get(name)
+
+    def history_days(self):
+        return sorted(date.fromisoformat(n.removeprefix("history/")) for n in self.docs if n.startswith("history/"))
+
+    def published_months(self, prefix):
+        return sorted(n.removeprefix(prefix) for n in self.docs if n.startswith(prefix) and n != f"{prefix}index")
+
+
+def test_publish_month_uses_only_that_months_history():
+    public = FakePublic(history=["2026-09-30", "2026-10-01", "2026-10-02"])
+    assert analytics.publish_month(public, "2026-10") == 2
+    assert [d["date"] for d in public.docs["analytics/2026-10"]["days"]] == ["2026-10-01", "2026-10-02"]
+
+def test_publish_month_without_history_publishes_nothing():
+    public = FakePublic(history=["2026-09-30"])
+    assert analytics.publish_month(public, "2026-10") == 0
+    assert public.order == []
+
+def test_index_covers_all_published_months():
+    public = FakePublic(history=["2026-09-29", "2026-09-30", "2026-10-01"])
+    for m in ("2026-10", "2026-09"): analytics.publish_month(public, m)
+    analytics.publish_analytics_index(public)
+    index = public.docs["analytics/index"]
+    assert (index["first"], index["last"], index["months"]) == ("2026-09-29", "2026-10-01", ["2026-09", "2026-10"])
+    assert [d["date"] for d in index["days"]] == ["2026-09-29", "2026-09-30", "2026-10-01"]
+
+def test_index_day_row_sums_daytime_pickups():
+    # one pickup in the interval from 05:55, two in the one from 06:00
+    public = FakePublic(docs=[day_doc([5, 4, 2], start="2026-09-21T05:55:00+02:00")])
+    analytics.publish_month(public, "2026-09")
+    analytics.publish_analytics_index(public)
+    assert public.docs["analytics/index"]["days"] == [{
+        "date": "2026-09-21", "day_type": "mon", "reduced": False, "minutes": 10, "daytime_pickups": 2}]
+
+def test_current_month_is_the_month_of_yesterday_in_ljubljana(capsys):
+    public = FakePublic(history=["2026-10-31", "2026-11-01"])
+    now = datetime(2026, 10, 31, 23, 30, tzinfo=timezone.utc)  # 00:30 local on 1 Nov
+    assert analytics.publish_current_month(public, now=now) == 0
+    assert public.order == ["analytics/2026-10", "analytics/index"]
+    line = json.loads(capsys.readouterr().out)
+    assert (line["ok"], line["analytics_month"], line["analytics_days"]) == (True, "2026-10", 1)
+
+def test_current_month_without_history_fails(capsys):
+    assert analytics.publish_current_month(FakePublic(history=[]), now=NOW) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False
