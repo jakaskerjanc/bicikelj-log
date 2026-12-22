@@ -9,6 +9,7 @@ from .config import Config, ContainerTarget
 
 INFO_PREFIX = "station_information/"
 PUBLIC_PREFIX = "v1/"
+HISTORY_PREFIX = "history/"  # under PUBLIC_PREFIX
 PUBLIC_CONTENT_SETTINGS = ContentSettings(
     content_type="application/json",
     content_encoding="gzip",
@@ -85,6 +86,15 @@ class BlobStore:
         except ResourceNotFoundError:
             return None
 
+    def status_days(self) -> list[date]:
+        """UTC days that have a status file, oldest first."""
+        names = (b.name for b in self._cc.list_blobs(name_starts_with="status/"))
+        return sorted(
+            date.fromisoformat(n.removeprefix("status/").removesuffix(".jsonl").replace("/", "-"))
+            for n in names
+            if n.endswith(".jsonl")
+        )
+
     def latest_station_info(self) -> dict:
         names = [b.name for b in self._cc.list_blobs(name_starts_with=INFO_PREFIX)]
         if not names:
@@ -110,3 +120,14 @@ class PublicStore:
         self._cc.get_blob_client(public_blob_path(name)).upload_blob(
             body, overwrite=True, content_settings=PUBLIC_CONTENT_SETTINGS
         )
+
+    def history_days(self) -> list[date]:
+        """Local days that have a published history file, oldest first."""
+        prefix = PUBLIC_PREFIX + HISTORY_PREFIX
+        days = []
+        for blob in self._cc.list_blobs(name_starts_with=prefix):
+            try:
+                days.append(date.fromisoformat(blob.name.removeprefix(prefix).removesuffix(".json")))
+            except ValueError:  # index.json
+                continue
+        return sorted(days)

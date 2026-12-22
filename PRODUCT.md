@@ -32,6 +32,7 @@ Unlike a live-only bike-share map that shows current counts with no memory, this
 
 - **Availability views:** Typical (by weekday/holiday and 15-minute slot, 96 slots/day) and Live (current bikes/free docks, refreshed every 30 s, with stale and error states).
 - **Mode toggle:** Bikes (chance empty / count of bikes) and Docks (chance full / count of free docks).
+- **History:** a third view picks any past date and time and shows each station's recorded bikes and free docks (nearest poll within 10 minutes, with its time), with that day's actual counts in the station chart.
 - **Station detail:** Station name, live counts (when in Live mode), typical count and empty/full probability, usual range, capacity, low-confidence flag, and interactive 24-hour bar chart (48 half-hour bars on phones, 96 15-minute bars on desktop) that lets users jump to a slot.
 - **Trip planner:** From/To place search (station search, Mapbox geocoding, current location for From, pick-on-map / draggable A & B pins constrained to Ljubljana boundary), swap/close controls, Leave at / Arrive by toggle, Safe / Risky threshold toggle, and route result showing walking/biking legs, duration, pickup/dropoff chances, Live forecast vs Typical source labels, walking-is-faster case, no-station-within-1-km case, past-time warning, and retry states.
 - **About dialog:** Explains the 5-minute logging, 8-week profiles, Typical vs Live, and trip planner, linking to the GitHub repository.

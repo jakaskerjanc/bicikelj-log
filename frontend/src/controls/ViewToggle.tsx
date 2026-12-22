@@ -1,18 +1,23 @@
+export type View = 'typical' | 'live' | 'history';
+
 interface Props {
-  live: boolean;
-  onChange: (live: boolean) => void;
+  view: View;
+  onChange: (view: View) => void;
 }
 
-/** Typical availability (any day and time) or live availability (right now), styled like the bikes/docks switch. */
-export function ViewToggle({ live, onChange }: Props) {
+/** Typical availability (any day and time), live (right now) or recorded history, styled like the bikes/docks switch. */
+export function ViewToggle({ view, onChange }: Props) {
   return (
     <div className="segmented view-toggle" role="group" aria-label="Availability">
-      <button type="button" aria-pressed={!live} onClick={() => onChange(false)}>
+      <button type="button" aria-pressed={view === 'typical'} onClick={() => onChange('typical')}>
         Typical
       </button>
-      <button type="button" aria-pressed={live} onClick={() => onChange(true)}>
+      <button type="button" aria-pressed={view === 'live'} onClick={() => onChange('live')}>
         <i className="live-dot" aria-hidden="true" />
         Live
+      </button>
+      <button type="button" aria-pressed={view === 'history'} onClick={() => onChange('history')}>
+        History
       </button>
     </div>
   );

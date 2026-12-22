@@ -1,4 +1,4 @@
-"""Daily job: rebuild typical-availability profiles and publish them.
+"""Daily job: rebuild typical-availability profiles and publish them, plus yesterday's history file.
 
 Run: python -m bicikelj_log.build_typical
 """
@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from .config import Config
 from .daytypes import DAY_TYPES
+from .history import publish_yesterday
 from .log import log
 from .models import station_list
 from .storage import BlobStore, PublicStore
@@ -82,7 +83,10 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001 - config/auth setup failed before run's guard
         _log_run(now, RunStats(), str(e))
         return 1
-    return run(raw, public, now=now)
+    # Independent steps: a failure in one must not stop the other, and either fails the job.
+    typical_code = run(raw, public, now=now)
+    history_code = publish_yesterday(raw, public, now=now)
+    return typical_code or history_code
 
 
 if __name__ == "__main__":

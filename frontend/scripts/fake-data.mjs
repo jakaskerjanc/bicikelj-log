@@ -61,4 +61,24 @@ DAYS.forEach((day, d) => {
   writeFileSync(new URL(`${day}.json`, OUT), JSON.stringify(profile));
 });
 
+// Three recorded days before today, with a two-hour collection gap on the latest one.
+mkdirSync(new URL('history/', OUT), { recursive: true });
+const historyDays = [3, 2, 1].map((n) =>
+  new Date(Date.now() - n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Ljubljana' }),
+);
+historyDays.forEach((date, d) => {
+  const start = Date.parse(`${date}T00:00:00+01:00`) / 1000; // winter offset: close enough for fake data
+  const ts = Array.from({ length: 288 }, (_, i) => start + i * 300).filter(
+    (_, i) => !(d === 2 && i >= 120 && i < 144),
+  );
+  const columns = Object.fromEntries(
+    stations.map((s, i) => {
+      const bikes = ts.map((t) => Math.round(s.capacity * clamp01(0.5 + 0.55 * Math.sin((t - start) / 9000 + i + d))));
+      return [s.id, { bikes, docks: bikes.map((b) => s.capacity - b) }];
+    }),
+  );
+  writeFileSync(new URL(`history/${date}.json`, OUT), JSON.stringify({ date, ts, stations: columns }));
+});
+writeFileSync(new URL('history/index.json', OUT), JSON.stringify({ days: historyDays }));
+
 console.log(`wrote ${DAYS.length + 1} files to ${OUT.pathname}`);

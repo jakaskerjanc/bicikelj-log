@@ -1,12 +1,13 @@
 import { dayName, slotLabel } from '../data/slots';
 import type { Day, Mode } from '../data/types';
 import type { LoadStatus } from '../data/useTypical';
-import { formatClock } from '../trip/time';
+import { formatClock, formatDay, ljubljanaInstant, minutesToTime } from '../trip/time';
 import { DayChips } from './DayChips';
+import { HistoryPicker } from './HistoryPicker';
 import { Legend } from './Legend';
 import { ModeToggle } from './ModeToggle';
 import { TimeSlider } from './TimeSlider';
-import { ViewToggle } from './ViewToggle';
+import { ViewToggle, type View } from './ViewToggle';
 
 /** Below this many (recency-weighted) days of history the profile is flagged as thin. */
 export const LIMITED_DATA_DAYS = 2;
@@ -18,6 +19,18 @@ export interface LivePanelState {
   updatedAt: Date | null;
   /** The shown data is old enough that the feed may be stuck (see LIVE_STALE_MS). */
   stale: boolean;
+  onRetry: () => void;
+}
+
+/** History mode's state, for the panel: the asked date and time, and what is published. */
+export interface HistoryPanelState {
+  status: LoadStatus;
+  date: string | null;
+  /** Published days, oldest first. */
+  days: string[];
+  minutes: number;
+  onDate: (date: string) => void;
+  onMinutes: (minutes: number) => void;
   onRetry: () => void;
 }
 
@@ -39,8 +52,10 @@ export interface TypicalPanelProps {
   tripLabel?: string;
   /** Set while live mode is on: the panel shows the live feed's state in place of the day and time picker. */
   live?: LivePanelState;
-  /** Switches between typical and live availability. */
-  onLive: (on: boolean) => void;
+  /** Set while history mode is on: the panel picks a date and time in place of the day and time slot. */
+  history?: HistoryPanelState;
+  /** Switches between typical, live and history. */
+  onView: (view: View) => void;
 }
 
 /**
@@ -72,21 +87,56 @@ function LiveStatus({ live }: { live: LivePanelState }) {
   return <span className="muted">Updated {shown}</span>;
 }
 
+function HistoryStatus({ history }: { history: HistoryPanelState }) {
+  const { status, date, days, minutes } = history;
+  if (status === 'error') {
+    return (
+      <span className="error" role="alert">
+        Couldn't load history.{' '}
+        <button type="button" onClick={history.onRetry}>
+          Retry
+        </button>
+      </span>
+    );
+  }
+  if (status === 'loading') return <span className="skeleton" role="status" aria-label="Loading history" />;
+  if (date === null) return <span className="muted">No history yet</span>;
+  if (!days.includes(date)) return <span className="muted">No data for this day</span>;
+  const at = ljubljanaInstant(date, minutesToTime(minutes));
+  return <span className="when">{`${formatDay(date)}, ${formatClock(at)}`}</span>;
+}
+
 export function TypicalPanel(props: TypicalPanelProps) {
   const { day, slot, mode, status, daysUsed, tripLabel } = props;
   const planning = tripLabel !== undefined;
   const live = planning ? undefined : props.live;
-  const label = planning ? 'Trip day and time' : live ? 'Live availability' : 'Typical availability';
+  const history = planning ? undefined : props.history;
+  const view: View = live ? 'live' : history ? 'history' : 'typical';
+  const label = planning
+    ? 'Trip day and time'
+    : { typical: 'Typical availability', live: 'Live availability', history: 'Recorded availability' }[view];
   return (
     <section className="panel" aria-label={label}>
       {!planning && (
         <div className="panel-row panel-switches">
           <h1 className="visually-hidden">{label}</h1>
-          <ViewToggle live={live !== undefined} onChange={props.onLive} />
+          <ViewToggle view={view} onChange={props.onView} />
           <ModeToggle mode={mode} onChange={props.onMode} />
         </div>
       )}
-      {!live && (
+      {history && (
+        <div className="panel-row panel-time">
+          <HistoryPicker
+            date={history.date}
+            first={history.days[0]}
+            last={history.days.at(-1)}
+            minutes={history.minutes}
+            onDate={history.onDate}
+            onMinutes={history.onMinutes}
+          />
+        </div>
+      )}
+      {view === 'typical' && (
         <div className="panel-row panel-time">
           <DayChips day={day} onChange={props.onDay} />
           <TimeSlider slot={slot} onChange={props.onSlot} />
@@ -98,6 +148,13 @@ export function TypicalPanel(props: TypicalPanelProps) {
             <Legend mode={mode} live />
             <span className="panel-status-end">
               <LiveStatus live={live} />
+            </span>
+          </>
+        ) : history ? (
+          <>
+            <HistoryStatus history={history} />
+            <span className="panel-status-end">
+              <Legend mode={mode} live />
             </span>
           </>
         ) : (

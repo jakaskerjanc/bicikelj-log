@@ -194,6 +194,7 @@ body,
 
 .panel-switches {
   justify-content: space-between;
+  flex-wrap: wrap; /* the two switches don't fit side by side on narrow phones */
 }
 
 .panel-time {
@@ -1249,4 +1250,34 @@ body,
     top: 12px;
     right: 12px;
   }
+}
+
+/* ---- History mode: date and time fields above the slider ---- */
+.history-fields {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.history-fields input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.app-mobile .history-fields input {
+  height: 44px;
+  font-size: 16px; /* smaller text makes iOS zoom in on focus */
+}
+
+.station-recorded {
+  margin: -4px 0 8px;
+  font-size: 12.5px;
 }

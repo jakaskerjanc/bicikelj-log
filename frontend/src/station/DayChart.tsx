@@ -15,6 +15,10 @@ interface Props {
   slot: number;
   compact: boolean; // phones: 48 half-hour bars instead of 96
   onSelect: (slot: number) => void;
+  /** How 96 values become one per bar; the mean by default. */
+  group?: (values: Series, size: number) => Series;
+  /** A bar's accessible name; by default the typical count and chance. */
+  label?: (slot: number, count: number | null, chance: number | null) => string;
 }
 
 // Internal coordinates; the SVG stretches to the container width, so nothing is measured.
@@ -30,10 +34,12 @@ function barLabel(slot: number, count: number | null, chance: number | null, mod
   return `${slotLabel(slot)}: ${Math.round(count)} ${what}, ${formatPercent(chance)} chance ${risk}`;
 }
 
-export function DayChart({ counts, chances, capacity, mode, slot, compact, onSelect }: Props) {
+export function DayChart(props: Props) {
+  const { counts, chances, capacity, mode, slot, compact, onSelect, group = groupMeans } = props;
+  const label = props.label ?? ((s: number, count: number | null, chance: number | null) => barLabel(s, count, chance, mode));
   const slotsPerBar = compact ? 2 : 1;
-  const heights = groupMeans(counts, slotsPerBar);
-  const colors = groupMeans(chances, slotsPerBar);
+  const heights = group(counts, slotsPerBar);
+  const colors = group(chances, slotsPerBar);
   const selected = Math.floor(slot / slotsPerBar);
   const x = scaleBand({ domain: heights.map((_, i) => i), range: [0, W], paddingInner: 0.28 });
   const y = scaleLinear({ domain: [0, 1], range: [0, H], clamp: true });
@@ -62,7 +68,7 @@ export function DayChart({ counts, chances, capacity, mode, slot, compact, onSel
               className="bar-hit"
               role="button"
               tabIndex={0}
-              aria-label={barLabel(i * slotsPerBar, count, colors[i], mode)}
+              aria-label={label(i * slotsPerBar, count, colors[i])}
               aria-current={isCurrent ? 'true' : undefined}
               onClick={select}
               onKeyDown={onKeyDown}

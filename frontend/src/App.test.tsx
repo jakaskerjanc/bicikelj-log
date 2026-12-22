@@ -546,3 +546,68 @@ describe('App', () => {
     });
   });
 });
+
+describe('history', () => {
+  // NOW is 11:00 on 2 Nov; the app starts at slot 36 (9:00), so history opens at 9:00 on the latest day.
+  const nine = Date.parse('2026-11-01T08:00:00Z') / 1000;
+  const historyRoutes = (): Routes => ({
+    ...tripRoutes(),
+    'index.json': { days: ['2026-10-30', '2026-11-01'] },
+    '2026-11-01.json': { date: '2026-11-01', ts: [nine], stations: { '1': { bikes: [3], docks: [17] } } },
+  });
+
+  async function openHistory(routes: Routes = historyRoutes()) {
+    const fetchFn = renderApp(routes);
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    return fetchFn;
+  }
+
+  it('fetches nothing until history is opened', async () => {
+    const fetchFn = renderApp(historyRoutes());
+    await screen.findByRole('button', { name: 'select station 1' });
+    expect(fetchFn.mock.calls.some(([url]) => String(url).includes('history'))).toBe(false);
+  });
+
+  it('shows the latest published day, the map and the station as recorded', async () => {
+    await openHistory();
+    expect(await screen.findByText('Sun 1 Nov, 9:00 AM')).toBeInTheDocument();
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-11-01');
+    await waitFor(() => expect(screen.getByTestId('live')).toHaveTextContent('1'));
+    await userEvent.click(screen.getByRole('button', { name: 'select station 1' }));
+    expect(screen.getByText('Recorded 9:00 AM')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '9:00 AM: 3 bikes' })).toBeInTheDocument();
+  });
+
+  it('shows the recorded time to the nearest minute', async () => {
+    const routes = historyRoutes();
+    routes['2026-11-01.json'] = { date: '2026-11-01', ts: [nine - 10], stations: { '1': { bikes: [3], docks: [17] } } };
+    await openHistory(routes);
+    await screen.findByText('Sun 1 Nov, 9:00 AM');
+    await userEvent.click(screen.getByRole('button', { name: 'select station 1' }));
+    expect(screen.getByText('Recorded 9:00 AM')).toBeInTheDocument();
+  });
+
+  it('says when nothing was recorded around the chosen time', async () => {
+    await openHistory();
+    await screen.findByText('Sun 1 Nov, 9:00 AM');
+    await userEvent.click(screen.getByRole('button', { name: 'select station 1' }));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '12:00' } });
+    expect(screen.getByText('No data recorded around 12:00 PM')).toBeInTheDocument();
+  });
+
+  it('says when the chosen day has no file', async () => {
+    await openHistory();
+    await screen.findByText('Sun 1 Nov, 9:00 AM');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-10-31' } });
+    expect(screen.getByText('No data for this day')).toBeInTheDocument();
+  });
+
+  it('offers a retry when history cannot be loaded', async () => {
+    const routes: Routes = { ...historyRoutes(), 'index.json': FAIL };
+    await openHistory(routes);
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load history.");
+    routes['index.json'] = { days: ['2026-11-01'] };
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Sun 1 Nov, 9:00 AM')).toBeInTheDocument();
+  });
+});
