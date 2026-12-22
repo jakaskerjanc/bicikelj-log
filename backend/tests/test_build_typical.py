@@ -125,16 +125,20 @@ def test_main_logs_and_returns_one_on_config_failure(monkeypatch, capsys):
     assert line["ok"] is False and "no creds" in line["error"]
 
 
-@pytest.mark.parametrize("typical_code, history_code, expected", [(0, 0, 0), (1, 0, 1), (0, 1, 1)])
-def test_main_runs_both_steps_and_fails_if_either_does(monkeypatch, typical_code, history_code, expected):
+@pytest.mark.parametrize("typical_code, history_code, analytics_code, expected",
+                         [(0, 0, 0, 0), (1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1)])
+@pytest.mark.parametrize("weather_ok", [True, False])
+def test_main_runs_all_steps_and_fails_if_any_does(monkeypatch, typical_code, history_code, analytics_code, expected, weather_ok):
     ran = []
     monkeypatch.setattr(bt.Config, "from_env", staticmethod(lambda: None))
     monkeypatch.setattr(bt.BlobStore, "from_config", classmethod(lambda cls, config, create: None))
     monkeypatch.setattr(bt.PublicStore, "from_config", classmethod(lambda cls, config: None))
     monkeypatch.setattr(bt, "run", lambda *a, **kw: ran.append("typical") or typical_code)
     monkeypatch.setattr(bt, "publish_yesterday", lambda *a, **kw: ran.append("history") or history_code)
+    monkeypatch.setattr(bt, "publish_current_month", lambda *a, **kw: ran.append("analytics") or analytics_code)
+    monkeypatch.setattr(bt, "publish_recent_weather", lambda *a, **kw: ran.append("weather") or weather_ok)
     assert bt.main() == expected
-    assert ran == ["typical", "history"]
+    assert ran == ["typical", "history", "analytics", "weather"]
 
 
 # ---- Azurite integration ---------------------------------------------------

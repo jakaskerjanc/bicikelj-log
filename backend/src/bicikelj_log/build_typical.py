@@ -1,4 +1,5 @@
-"""Daily job: rebuild typical-availability profiles and publish them, plus yesterday's history file.
+"""Daily job: rebuild typical-availability profiles and publish them, plus yesterday's history file
+the current month's analytics summary, and recent weather.
 
 Run: python -m bicikelj_log.build_typical
 """
@@ -7,6 +8,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 
+from .analytics import publish_current_month
 from .config import Config
 from .daytypes import DAY_TYPES
 from .history import publish_yesterday
@@ -17,6 +19,7 @@ from .typical import (
     TZ, SlotAccumulator, build_calibrated, has_any_value, meta_document,
     profile_document, window_days,
 )
+from .weather import publish_recent_weather
 
 
 @dataclass
@@ -83,10 +86,12 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001 - config/auth setup failed before run's guard
         _log_run(now, RunStats(), str(e))
         return 1
-    # Independent steps: a failure in one must not stop the other, and either fails the job.
+    # Independent steps: a failure in one must not stop the others, and any fails the job.
     typical_code = run(raw, public, now=now)
     history_code = publish_yesterday(raw, public, now=now)
-    return typical_code or history_code
+    analytics_code = publish_current_month(public, now=now)  # after history: it reads yesterday's file
+    publish_recent_weather(public, now=now)  # last and optional: it logs its own failure
+    return typical_code or history_code or analytics_code
 
 
 if __name__ == "__main__":

@@ -59,6 +59,9 @@ export function InfoButton() {
               Plan a trip to get stations near your start and destination that are likely to have a bike and a free
               dock. Within the next 8 hours the chances also use the live counts (marked <b>Live forecast</b>).
             </p>
+            <p>
+              <b>Analytics</b> shows how the whole system is used over the recorded weeks, with past weather beside it.
+            </p>
             <div className="info-footer">
               <p className="muted">Data: BicikeLJ public GBFS feed.</p>
               <a className="info-gh" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub" title="Source on GitHub">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnalyticsLink } from './analytics/AnalyticsLink';
 import { LIVE_STATUS_URL } from './config';
 import { InfoButton } from './controls/InfoButton';
 import { TypicalPanel } from './controls/TypicalPanel';
@@ -31,6 +32,8 @@ interface Props {
   now: Date;
   /** The live GBFS station_status feed. */
   liveUrl?: string;
+  /** False while another page covers the map app, which stays mounted: nothing is polled then. */
+  active?: boolean;
 }
 
 const NOTICE_MS = 3000;
@@ -76,7 +79,7 @@ function useHeight(): [(el: HTMLDivElement | null) => void, number | null] {
   return [setElement, height];
 }
 
-export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initialNow, liveUrl = LIVE_STATUS_URL }: Props) {
+export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initialNow, liveUrl = LIVE_STATUS_URL, active = true }: Props) {
   const now = useNow(initialNow);
   const [day, setDay] = useState<Day>(initialDay);
   const [slot, setSlot] = useState(initialSlot);
@@ -112,7 +115,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   const tripWanted = tripChoice.from !== null && tripChoice.to !== null;
   const showLive = view === 'live' && !tripWanted;
   const showHistory = view === 'history' && !tripWanted;
-  const liveData = useLive(liveUrl, showLive || tripWanted);
+  const liveData = useLive(liveUrl, active && (showLive || tripWanted));
 
   const trip = useTrip(mapboxToken, tripInputs, meta, profiles, tripWanted ? liveData.live : null);
   const planning = trip.status !== 'idle';
@@ -329,6 +332,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
               onEndpointClick={onEndpointClick}
               fitPadding={fitPadding}
             />
+            <AnalyticsLink />
             <InfoButton />
             {notice && (
               <div role="alert" className="toast">
@@ -365,7 +369,12 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
           {planning && <div className="trip-dock">{tripBody}</div>}
           {availability}
           {/* On mobile the open trip card spans the top, so the button steps aside while it is open. */}
-          {!tripOpen && <InfoButton />}
+          {!tripOpen && (
+            <>
+              <AnalyticsLink />
+              <InfoButton />
+            </>
+          )}
           {notice && (
             <div role="alert" className="toast">
               {notice.text}

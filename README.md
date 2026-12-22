@@ -104,6 +104,54 @@ python -m bicikelj_log.backfill_history
 
 Locally (Azurite) set only `AZURE_STORAGE_CONNECTION_STRING="UseDevelopmentStorage=true"`.
 
+## Analytics summaries
+
+The Analytics page reads small per-day, per-station summaries of the recorded history, published
+under `typical/v1/`:
+
+- `analytics/YYYY-MM.json`: one month. Per day the polled minutes per hour, and per station the
+  pickups and returns per hour, the bikes added and removed by likely restocking, and how often the
+  station was empty or full.
+- `analytics/index.json`: the published months and one small row per day.
+
+Fields and definitions are in the
+[design spec](docs/superpowers/specs/2026-12-22-analytics-page-design.md). The nightly job rebuilds
+the month that contains yesterday, then the index.
+
+To build the months recorded before this existed, or to apply a changed definition:
+
+```bash
+python -m bicikelj_log.backfill_analytics --dry-run
+python -m bicikelj_log.backfill_analytics            # optional: --from 2026-09 --to 2026-11
+```
+
+It reads and writes only the public account, so it needs Storage Blob Data Contributor there and
+nothing on the raw account. `BICIKELJ_STORAGE_ACCOUNT_URL` must still be set, because the shared
+configuration requires it. It always overwrites. After a `backfill_history` of an earlier month, run
+it too.
+
+## Saved weather
+
+Rain and temperature at Ljubljana Bežigrad come from ARSO's archive
+([meteo.arso.gov.si](https://meteo.arso.gov.si/)); its terms allow reuse with the credit `Vir: ARSO`.
+Published under `typical/v1/`:
+
+- `weather/YYYY-MM.json`: hourly rain (mm) and temperature (°C) per local day. The saved archive.
+- `weather/daily.json`: daytime (06:00-22:00) rain and mean temperature per day, what the page reads.
+
+The nightly job asks for the last 35 days, because ARSO runs a day or so late and corrects values. A
+saved value is never replaced by a missing one. A weather failure is logged (`"ok": false`) but does
+not fail the job, so nobody is emailed about it.
+
+Backfill (needs only Storage Blob Data Contributor on the public account):
+
+```bash
+python -m bicikelj_log.backfill_weather            # optional: --from 2026-09-11 --to 2026-12-20
+```
+
+The endpoint is undocumented. If it can't be reached from Azure (see the nightly log line), run the
+backfill command from any other machine; bike data is unaffected.
+
 ## Backtest
 
 `python -m bicikelj_log.backtest` replays the nightly build leave-future-out: for each test
@@ -151,6 +199,12 @@ cp .env.example .env.local   # then fill in both values
 npm run dev                  # http://localhost:5173/
 npm test && npm run typecheck
 ```
+
+**Analytics** (`#analytics`, linked beside the About button) shows totals, pickups over time and by
+hour, busiest, emptiest and fullest stations, a morning and afternoon net gain/loss map, and how usage
+changed with rain and temperature. It reads `analytics/` and `weather/daily.json` (see "Analytics
+summaries" and "Saved weather") and does all aggregation in the browser. Design:
+`docs/superpowers/specs/2026-12-22-analytics-page-design.md`.
 
 Before the backend has published anything, use synthetic data:
 

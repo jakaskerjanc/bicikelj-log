@@ -14,6 +14,8 @@ import {
 /** Any failure to fetch or understand a published document. */
 export class DataError extends Error {
   override name = 'DataError';
+  /** The HTTP status of a non-OK response. */
+  status?: number;
 }
 
 const FIELDS = ['bikes', 'docks', 'p_empty', 'p_full'] as const;
@@ -129,7 +131,7 @@ export async function getJson(url: string, signal?: AbortSignal): Promise<unknow
   } catch (cause) {
     throw new DataError(`${url}: network error`, { cause });
   }
-  if (!res.ok) throw new DataError(`${url}: HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new DataError(`${url}: HTTP ${res.status}`), { status: res.status });
   try {
     return await res.json();
   } catch (cause) {

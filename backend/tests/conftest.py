@@ -1,7 +1,9 @@
 import json
 import os
+import re
 import uuid
 from dataclasses import asdict
+from datetime import date, datetime
 
 import pytest
 
@@ -56,3 +58,33 @@ def public_container(azurite_container):
         yield cc
     finally:
         cc.delete_container()
+
+
+def ts(iso): return int(datetime.fromisoformat(iso).timestamp())
+
+def day_doc(bikes, *, docks=None, start="2026-09-21T08:00:00+02:00", gap=300, day="2026-09-21"):
+    docks = docks or [None if b is None else 20 - b for b in bikes]
+    t0 = ts(start)
+    return {"date": day, "ts": [t0 + i * gap for i in range(len(bikes))],
+            "stations": {"1": {"bikes": bikes, "docks": docks}}}
+
+
+class FakePublic:
+    def __init__(self, history=(), docs=()):
+        docs = list(docs) or [day_doc([5, 4], day=d, start=f"{d}T08:00:00+02:00") for d in history]
+        self.docs = {f"history/{d['date']}": d for d in docs}
+        self.order = []
+
+    def publish_json(self, name, doc):
+        self.docs[name] = doc
+        self.order.append(name)
+
+    def read_json(self, name):
+        return self.docs.get(name)
+
+    def history_days(self):
+        return sorted(date.fromisoformat(n.removeprefix("history/")) for n in self.docs if n.startswith("history/"))
+
+    def published_months(self, prefix):
+        names = (n.removeprefix(prefix) for n in self.docs if n.startswith(prefix))
+        return sorted(n for n in names if re.fullmatch(r"\d{4}-\d{2}", n))

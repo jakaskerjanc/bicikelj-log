@@ -123,3 +123,13 @@ def test_public_store_creates_container_on_azurite(azurite_container):
         PublicStore.from_config(cfg).publish_json("mon", {"v": 1})
     finally:
         ContainerClient.from_connection_string(AZURITE_CONN, name).delete_container()
+
+
+def test_read_json_and_published_months(public_container):
+    store = PublicStore(public_container)
+    for name in ("analytics/2026-10", "analytics/2026-09", "analytics/index"):
+        store.publish_json(name, {"name": "Šiška"})
+    assert store.read_json("analytics/2026-09") == {"name": "Šiška"}
+    assert store.read_json("analytics/2026-08") is None
+    assert store.published_months("analytics/") == ["2026-09", "2026-10"]
+    assert store.history_days() == []
