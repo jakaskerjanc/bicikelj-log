@@ -17,21 +17,30 @@ export function yAxis(max: number) {
   return { y: (value: number) => scale(value) ?? CHART_H, ticks: [top, top / 2, 0] };
 }
 
-/** `ticks` are the top, middle and bottom of the axis. */
-export function Plot({ ticks, children }: { ticks: number[]; children: ReactNode }) {
+/** `ticks` are the top, middle and bottom of the axis, unless `top` says where the axis ends. */
+export function Plot({ ticks, top = ticks[0], children }: { ticks: number[]; top?: number; children: ReactNode }) {
+  const at = (tick: number) => 1 - tick / top;
+  const lineY = (tick: number) => Math.min(CHART_H - 0.5, Math.max(0.5, at(tick) * CHART_H));
   return (
     <div className="a-plot">
       <div className="a-ticks" aria-hidden="true">
-        {ticks.map((t, i) => (
-          <span key={t} style={{ top: `${i * 50}%` }}>
+        {ticks.map((t) => (
+          <span key={t} style={{ top: `${at(t) * 100}%` }}>
             {formatCount(t)}
           </span>
         ))}
       </div>
       <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none">
-        <line className="chart-guide" x1={0} y1={0.5} x2={CHART_W} y2={0.5} />
-        <line className="chart-guide" x1={0} y1={CHART_H / 2} x2={CHART_W} y2={CHART_H / 2} />
-        <line className="chart-base" x1={0} y1={CHART_H - 0.5} x2={CHART_W} y2={CHART_H - 0.5} />
+        {ticks.map((t) => (
+          <line
+            key={t}
+            className={t ? 'chart-guide' : 'chart-base'}
+            x1={0}
+            y1={lineY(t)}
+            x2={CHART_W}
+            y2={lineY(t)}
+          />
+        ))}
         {children}
       </svg>
     </div>

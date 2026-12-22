@@ -713,6 +713,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.a-groups + .a-foot + .a-sub {
+  margin: 18px 0 8px;
+}
+
+/* The dark dot marks the choice; a column behind it would be as wide as the gap to the next dot. */
+.a-scatter .a-col-on:not(:focus-visible) .a-hit {
+  fill: transparent;
+}
+
 .a-day {
   opacity: 0.55;
 }

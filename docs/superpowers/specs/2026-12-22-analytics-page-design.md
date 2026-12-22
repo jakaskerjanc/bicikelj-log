@@ -146,6 +146,8 @@ excluded for it; the page says so **[call]**.
 - **Rain groups**: under 0.2 mm, 0.2–2, 2–10, 10 mm or more.
 - **Rain figure**: the median usage change, shown as rides out of ten usual ones, with the number of
   days. **Fewer than 5 days: no figure**, only `Not enough days yet`.
+- **Rain chart**: one dot per day with a reference, rides out of ten against daytime rain (square-root
+  scale). Reading a dot gives the date, rain, pickups and the dry-day figure it is compared with.
 - **Temperature**: one dot per dry comparison day, daytime pickups against daytime temperature, not
   compared with neighbouring days, so it shows the whole season. A line joins the median day of each
   band (under 4, 4–8, 8–12, 12–16, 16 °C or more) that has at least 5 days. The warmest band joins
@@ -330,7 +332,7 @@ GitHub Pages workaround, and Back works.
    (area by size of the net change per day, colour by direction), and the five largest gains and
    losses as text. Net = returns − pickups, over complete station-days, with the same
    half-the-days rule. It follows the page filter **[call]**.
-9. **Weather and usage**: the rain groups as rows of ten blocks, and the temperature chart. **It
+9. **Weather and usage**: the rain groups as rows of ten blocks with the rain chart, and the temperature chart. **It
    does not follow the page filter [call]**: four weeks hold too few rainy days to compare, so it
    always uses all recorded weekdays and says so.
 10. **How this is measured**: the notes below.
@@ -351,8 +353,8 @@ GitHub Pages workaround, and Back works.
   selected range does, `Weather is known up to 20 Dec 2026.`
 - Under Weather and usage: `Daytime (6:00 to 22:00) pickups on all recorded weekdays, whatever the
   filter above, without holidays, Christmas week and bridge days. This shows what happened on such
-  days, not proof that the weather caused it.` Under the rain rows: `Compared with dry weekdays
-  within two weeks of the same date.` Under the temperature chart: `Daylight changes with the season
+  days, not proof that the weather caused it.` Under the rain rows: `A dry day at that time of
+  year is the middle dry weekday within two weeks of the date.` Under the temperature chart: `Daylight changes with the season
   too, so not all of the difference is the temperature.`
 - Wherever weather is shown: `Vir: ARSO`, linked to `https://meteo.arso.gov.si/`, with
   `Ljubljana Bežigrad`.

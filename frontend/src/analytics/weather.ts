@@ -96,18 +96,34 @@ function ordinaryDays(index: IndexDay[], weather: WeatherDay[]) {
   });
 }
 
-/** How daytime pickups on recorded weekdays differed from dry weekdays around them, by rain. */
-export function weatherEffect(index: IndexDay[], weather: WeatherDay[]): EffectGroup[] {
+export interface ComparedDay {
+  date: string;
+  rain: number;
+  pickups: number;
+  /** Pickups of a dry day at that time of year: the middle dry weekday within REFERENCE_DAYS either side. */
+  usual: number;
+  /** pickups / usual − 1. */
+  change: number;
+}
+
+/** Ordinary weekdays with enough dry weekdays around them to compare against. */
+export function comparedDays(index: IndexDay[], weather: WeatherDay[]): ComparedDay[] {
   const days = ordinaryDays(index, weather);
   const dry = days.filter((d) => d.rain < DRY_MM);
-  const compared = days.flatMap((day) => {
+  return days.flatMap((day) => {
     const from = addDays(day.date, -REFERENCE_DAYS);
     const to = addDays(day.date, REFERENCE_DAYS);
     const reference = dry.filter((d) => d !== day && d.date >= from && d.date <= to);
     if (reference.length < MIN_REFERENCE) return [];
     const usual = median(reference.map((d) => d.pickups));
-    return usual ? [{ rain: day.rain, change: day.pickups / usual - 1 }] : [];
+    if (!usual) return [];
+    return [{ date: day.date, rain: day.rain, pickups: day.pickups, usual, change: day.pickups / usual - 1 }];
   });
+}
+
+/** How daytime pickups on recorded weekdays differed from dry weekdays around them, by rain. */
+export function weatherEffect(index: IndexDay[], weather: WeatherDay[]): EffectGroup[] {
+  const compared = comparedDays(index, weather);
   return RAIN_GROUPS.map(({ label, range, from }, i) => {
     const to = RAIN_GROUPS[i + 1]?.from ?? Infinity;
     const changes = compared.filter((d) => d.rain >= from && d.rain < to).map((d) => d.change);

@@ -4,7 +4,7 @@ import { weekdayOf } from '../trip/time';
 import type { IndexDay } from './data';
 import type { TrendBar } from './metrics';
 import { makeDay } from './testData';
-import { parseWeather, temperatureTrend, weatherEffect, weatherForBars, type WeatherDay } from './weather';
+import { comparedDays, parseWeather, temperatureTrend, weatherEffect, weatherForBars, type WeatherDay } from './weather';
 
 const row = (date: string, overrides: Partial<IndexDay> = {}): IndexDay => ({
   date, dayType: weekdayOf(date), reduced: false, minutes: 1440, daytimePickups: 1000, ...overrides,
@@ -60,6 +60,18 @@ describe('weatherEffect', () => {
     expect(wet('2026-10-20')).toBe(0); // the 5th is now 15 days away
     // Five dry days: each has only four others.
     expect(effect([], DRY.slice(0, 5))[0].days).toBe(0);
+  });
+});
+
+describe('comparedDays', () => {
+  it('pairs each day with the pickups of a dry day at that time of year', () => {
+    const days = comparedDays(
+      [...DRY.map((d) => row(d)), row(NEXT[0], { daytimePickups: 800 })],
+      [...DRY.map((d) => wx(d)), wx(NEXT[0], 5)],
+    );
+    expect(days.find((d) => d.date === NEXT[0])).toEqual({
+      date: NEXT[0], rain: 5, pickups: 800, usual: 1000, change: expect.closeTo(-0.2),
+    });
   });
 });
 

@@ -184,11 +184,24 @@ describe('AnalyticsPage weather', () => {
     expect(row('Heavy rain')).toContain('10 mm or more · 2 days');
     expect(row('Heavy rain')).toContain('Not enough days yet');
     expect(row('Heavy rain')).not.toMatch(/\d in 10/);
-    expect(weather).toHaveTextContent('Compared with dry weekdays within two weeks of the same date.');
+    expect(weather).toHaveTextContent(
+      'A dry day at that time of year is the middle dry weekday within two weeks of the date.',
+    );
     expect(weather).toHaveTextContent('This shows what happened on such days, not proof that the weather caused it.');
     const credit = within(weather).getByRole('link', { name: 'Vir: ARSO' });
     expect(credit).toHaveAttribute('href', 'https://meteo.arso.gov.si/');
     expect(weather).toHaveTextContent('Ljubljana Bežigrad');
+  });
+
+  it('plots every compared day against its rain', async () => {
+    await renderPage(routes());
+    const weather = within(section('Weather and usage'));
+    const chart = within(weather.getByRole('group', { name: 'Weekdays by rain' }));
+    const wetDay = chart.getByRole('button', { name: /^Mon 19 Oct/ });
+    fireEvent.click(wetDay);
+    expect(section('Weather and usage')).toHaveTextContent(
+      /Mon 19 Oct: 3\.4 mm, [\d,]+ pickups\. A dry day then had [\d,]+\./,
+    );
   });
 
   it('plots dry weekdays against temperature, one day at a time', async () => {

@@ -1,8 +1,16 @@
 import type { IndexDay } from './data';
+import { RainChart } from './RainChart';
 import { Section } from './Section';
 import { TemperatureChart } from './TemperatureChart';
 import type { WeatherData } from './useWeather';
-import { temperatureTrend, weatherEffect, type EffectGroup, type TemperatureTrend } from './weather';
+import {
+  comparedDays,
+  temperatureTrend,
+  weatherEffect,
+  type ComparedDay,
+  type EffectGroup,
+  type TemperatureTrend,
+} from './weather';
 
 export function WeatherCredit() {
   return (
@@ -30,7 +38,7 @@ function headline(groups: EffectGroup[]): string | null {
   return null;
 }
 
-function Rain({ groups }: { groups: EffectGroup[] }) {
+function Rain({ groups, days }: { groups: EffectGroup[]; days: ComparedDay[] }) {
   const lead = headline(groups);
   return (
     <div>
@@ -63,7 +71,8 @@ function Rain({ groups }: { groups: EffectGroup[] }) {
           );
         })}
       </ul>
-      <p className="a-foot">Compared with dry weekdays within two weeks of the same date.</p>
+      <p className="a-foot">A dry day at that time of year is the middle dry weekday within two weeks of the date.</p>
+      {days.length > 0 && <RainChart days={days} />}
     </div>
   );
 }
@@ -96,7 +105,7 @@ export function WeatherEffect({ index, weather }: { index: IndexDay[]; weather: 
             Christmas week and bridge days. This shows what happened on such days, not proof that the weather caused it.
           </p>
           <div className="a-effects">
-            <Rain groups={weatherEffect(index, weather.days)} />
+            <Rain groups={weatherEffect(index, weather.days)} days={comparedDays(index, weather.days)} />
             <Temperature trend={temperatureTrend(index, weather.days)} />
           </div>
           <WeatherCredit />

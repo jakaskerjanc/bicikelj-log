@@ -28,7 +28,7 @@ export function TemperatureChart({ days, line }: Pick<TemperatureTrend, 'days' |
   const degreeTicks = Array.from({ length: (high - low) / STEP + 1 }, (_, i) => low + i * STEP);
 
   return (
-    <>
+    <div className="a-scatter">
       <p className="a-readout">{name(active)}</p>
       <Plot ticks={ticks}>
         <Columns
@@ -55,6 +55,6 @@ export function TemperatureChart({ days, line }: Pick<TemperatureTrend, 'days' |
       </Plot>
       {/* No label at the far end: it would hang over the edge of a phone. */}
       <XAxis labels={degreeTicks.slice(0, -1).map((t) => ({ at: (t - low) / (high - low), text: `${degrees(t)} °C` }))} />
-    </>
+    </div>
   );
 }
