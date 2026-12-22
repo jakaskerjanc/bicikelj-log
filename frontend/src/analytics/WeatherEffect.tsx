@@ -1,7 +1,8 @@
 import type { IndexDay } from './data';
 import { Section } from './Section';
+import { TemperatureChart } from './TemperatureChart';
 import type { WeatherData } from './useWeather';
-import { weatherEffect, type EffectGroup } from './weather';
+import { temperatureTrend, weatherEffect, type EffectGroup, type TemperatureTrend } from './weather';
 
 export function WeatherCredit() {
   return (
@@ -16,57 +17,87 @@ export function WeatherCredit() {
 
 export const WeatherUnavailable = () => <p className="a-foot">Weather isn&apos;t available right now.</p>;
 
-const percent = (x: number) => {
-  const n = Math.round(x * 100);
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
-};
+const outOfTen = (change: number) => Math.round(10 * (1 + change));
 
-/** Changes are drawn on a scale of ±60 % around the middle line. */
-const SCALE = 0.6;
+/** The wettest group with a figure, in a sentence; nothing when rain has not cost any rides. */
+function headline(groups: EffectGroup[]): string | null {
+  for (const [label, kind] of [['Heavy rain', 'very rainy'], ['Rain', 'rainy']]) {
+    const change = groups.find((g) => g.label === label)?.median;
+    if (change != null && outOfTen(change) < 10) {
+      return `On a ${kind} day, only about ${outOfTen(change)} of every 10 usual rides happen.`;
+    }
+  }
+  return null;
+}
 
-function Groups({ title, groups }: { title: string; groups: EffectGroup[] }) {
+function Rain({ groups }: { groups: EffectGroup[] }) {
+  const lead = headline(groups);
   return (
     <div>
-      <h3>{title}</h3>
+      <h3>Rain</h3>
+      {lead && <p className="a-lead">{lead}</p>}
       <ul className="a-groups">
         {groups.map((g) => {
-          const width = g.median === null ? 0 : (Math.min(Math.abs(g.median), SCALE) / SCALE) * 50;
+          const rides = g.median === null ? null : outOfTen(g.median);
           return (
             <li key={g.label}>
-              <span className="a-group-label">{g.label}</span>{' '}
-              {g.median === null ? <span className="a-unsaid">too few to say</span> : <b>{percent(g.median)} %</b>}
-              {/* No median, no track: an empty one would read as no change. */}
-              <span className={g.median === null ? 'a-zero a-zero-none' : 'a-zero'} aria-hidden="true">
-                {g.median !== null && <span style={{ width: `${width}%`, left: `${g.median < 0 ? 50 - width : 50}%` }} />}
-              </span>
-              <small>
-                {g.days} {g.days === 1 ? 'day' : 'days'}
-                {g.middle && `, middle half ${percent(g.middle[0])} to ${percent(g.middle[1])} %`}
-                {g.fewDays && ', few days'}
-              </small>
+              <span className="a-group-label">
+                <b>{g.label}</b>{' '}
+                <small>
+                  {g.range} · {g.days} {g.days === 1 ? 'day' : 'days'}
+                </small>
+              </span>{' '}
+              {rides === null ? (
+                <span className="a-unsaid">Not enough days yet</span>
+              ) : (
+                <>
+                  <span className="a-ten" aria-hidden="true">
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <i key={i} className={i < rides ? 'a-ride' : undefined} />
+                    ))}
+                  </span>
+                  <span className="a-rides">{rides} in 10</span>
+                </>
+              )}
             </li>
           );
         })}
       </ul>
+      <p className="a-foot">Compared with dry weekdays within two weeks of the same date.</p>
+    </div>
+  );
+}
+
+function Temperature({ trend: { days, line, warmNote } }: { trend: TemperatureTrend }) {
+  const colderIsQuieter = line.length > 1 && line[0].pickups < 0.9 * line[line.length - 1].pickups;
+  return (
+    <div>
+      <h3>Temperature</h3>
+      {colderIsQuieter && <p className="a-lead">Colder days, fewer rides.</p>}
+      {days.length ? <TemperatureChart days={days} line={line} /> : <p className="a-foot">Not enough days yet</p>}
+      <p className="a-foot">
+        One dot per dry weekday.
+        {line.length > 1 && ' The line joins the middle day of each temperature band.'}
+        {warmNote && ` ${warmNote}`}
+      </p>
+      <p className="a-foot">Daylight changes with the season too, so not all of the difference is the temperature.</p>
     </div>
   );
 }
 
 export function WeatherEffect({ index, weather }: { index: IndexDay[]; weather: WeatherData }) {
   if (weather.status === 'loading') return null;
-  const effect = weather.status === 'ready' ? weatherEffect(index, weather.days) : null;
   return (
     <Section title="Weather and usage">
-      {effect ? (
+      {weather.status === 'ready' ? (
         <>
           <p className="a-sub">
-            All recorded weekdays, whatever the filter above, without holidays, Christmas week and bridge days. Each day is
-            compared with dry weekdays within two weeks of it. This shows what happened on such days, not proof that the
-            weather caused it.
+            Daytime (6:00 to 22:00) pickups on all recorded weekdays, whatever the filter above, without holidays,
+            Christmas week and bridge days. This shows what happened on such days, not proof that the weather caused it.
           </p>
           <div className="a-effects">
-            <Groups title="Daytime rain" groups={effect.rain} />
-            <Groups title="Temperature, dry days" groups={effect.temp} />
+            <Rain groups={weatherEffect(index, weather.days)} />
+            <Temperature trend={temperatureTrend(index, weather.days)} />
           </div>
           <WeatherCredit />
         </>

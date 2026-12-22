@@ -53,4 +53,20 @@ describe('Columns', () => {
     drag(110, 'mouse');
     expect(screen.getByText('picked 3')).toBeInTheDocument();
   });
+
+  it('scrubs by where each column is when they are not equally wide', () => {
+    let picked = -1;
+    const slot = (i: number) => [{ x: 0, width: 720 }, { x: 720, width: 120 }, { x: 840, width: 120 }][i];
+    const { container } = render(
+      <Plot ticks={[10, 5, 0]}>
+        <Columns label="Uneven" count={3} active={0} onPick={(i) => (picked = i)} name={(i) => `item ${i}`} slot={slot} />
+      </Plot>,
+    );
+    container.querySelector('svg')!.getBoundingClientRect = () => ({ left: 0, width: 960 }) as DOMRect;
+    const first = screen.getByRole('button', { name: 'item 0' });
+    const event = createEvent.pointerMove(first);
+    Object.defineProperties(event, { clientX: { value: 700 }, pointerType: { value: 'touch' } });
+    fireEvent(first, event);
+    expect(picked).toBe(0);
+  });
 });

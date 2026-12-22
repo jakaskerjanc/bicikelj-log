@@ -649,8 +649,19 @@
 /* ---- Weather ---- */
 .a-effects {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 20px 32px;
+  gap: 24px;
+}
+
+.a-effects > div {
+  min-width: 0;
+}
+
+.a-card .a-lead {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
 }
 
 .a-groups {
@@ -661,60 +672,53 @@
 }
 
 .a-groups li {
-  padding: 7px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 340px) 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 8px 0;
   border-top: 1px solid var(--line-subtle);
-}
-
-.a-groups b,
-.a-unsaid {
-  float: right;
-}
-
-.a-unsaid {
-  color: var(--muted);
-}
-
-.a-zero {
-  position: relative;
-  display: block;
-  height: 8px;
-  margin: 6px 0 5px;
-  background: var(--surface-track);
-  border-radius: 2px;
-}
-
-.a-zero::after {
-  content: '';
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
-  width: 1px;
-  background: var(--muted);
-}
-
-.a-zero-none {
-  background: transparent;
-  border-bottom: 1px dashed var(--line);
-  height: 4px;
-  margin: 6px 0 9px;
-}
-
-.a-zero-none::after {
-  content: none;
-}
-
-.a-zero span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: var(--ink-shell-soft);
 }
 
 .a-groups small {
   display: block;
   color: var(--muted);
   font-size: 12px;
+}
+
+.a-unsaid {
+  grid-column: 2 / -1;
+  color: var(--muted);
+}
+
+.a-ten {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.a-ten i {
+  height: 16px;
+  background: var(--surface-track);
+  border-radius: 3px;
+}
+
+.a-ten .a-ride {
+  background: var(--ink-shell-soft);
+}
+
+.a-rides {
+  justify-self: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.a-day {
+  opacity: 0.55;
+}
+
+.a-trend {
+  color: var(--ink-shell);
 }
 
 /* Too narrow for five figures in a row: two columns, the last one across both. */
@@ -842,6 +846,20 @@
 
   .a-hours {
     min-height: 0;
+  }
+
+  /* The ten blocks get their own line. */
+  .a-groups li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .a-ten {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .a-unsaid {
+    grid-column: 1 / -1;
   }
 
   .a-hours .a-legend {

@@ -58,7 +58,7 @@ interface ColumnsProps {
   slot?: (index: number) => { x: number; width: number };
 }
 
-/** Equal-width columns across the plot: one tab stop, arrows move between them, a dragged finger scrubs. */
+/** Columns across the plot: one tab stop, arrows move between them, a dragged finger scrubs. */
 export function Columns({ label, count, active, onPick, name, description, mark, slot }: ColumnsProps) {
   const place = slot ?? ((i: number) => ({ x: (i * CHART_W) / count, width: CHART_W / count }));
   const onKeyDown = (index: number) => (e: KeyboardEvent<SVGGElement>) => {
@@ -86,8 +86,10 @@ export function Columns({ label, count, active, onPick, name, description, mark,
     const svg = e.currentTarget.ownerSVGElement;
     const box = svg?.getBoundingClientRect();
     if (!box?.width) return;
-    const at = Math.floor(((e.clientX - box.left) / box.width) * count);
-    onPick(Math.min(count - 1, Math.max(0, at)));
+    const x = ((e.clientX - box.left) / box.width) * CHART_W;
+    let at = 0;
+    while (at < count - 1 && x >= place(at).x + place(at).width) at++;
+    onPick(at);
   };
   return (
     <g role="group" aria-label={label} onPointerMove={onPointerMove}>
