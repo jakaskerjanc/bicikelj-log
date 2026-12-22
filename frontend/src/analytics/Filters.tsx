@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Icon } from '../controls/Icon';
+import { useIsDesktop } from '../useIsDesktop';
 import type { AnalyticsIndex } from './data';
 import { activePreset, presetRange, withFrom, withTo, type DateRange, type DayFilter, type Preset } from './range';
 
@@ -58,26 +60,53 @@ interface Props {
   index: AnalyticsIndex;
   range: DateRange;
   filter: DayFilter;
+  /** The figures for this choice are still loading. */
+  busy: boolean;
   onRange: (range: DateRange) => void;
   onFilter: (filter: DayFilter) => void;
 }
 
-export function Filters({ index, range, filter, onRange, onFilter }: Props) {
+export function Filters({ index, range, filter, busy, onRange, onFilter }: Props) {
   const preset = activePreset(range, index);
+  const desktop = useIsDesktop();
+  const datesId = useId();
+  // On a phone the date fields stay behind a button to keep the bar short; a custom range opens them.
+  const [opened, setOpened] = useState<boolean | null>(null);
+  const showDates = desktop || (opened ?? preset === null);
+  const pickRange = (next: DateRange) => {
+    setOpened(true);
+    onRange(next);
+  };
   return (
-    <div className="a-filters">
+    <div className={busy ? 'a-filters a-busy' : 'a-filters'}>
       <div className="a-wrap">
-        <div className="segmented" role="group" aria-label="Period">
-          {PRESETS.map((p) => (
-            <button key={p.preset} type="button" aria-pressed={p.preset === preset} onClick={() => onRange(presetRange(p.preset, index))}>
-              {p.label}
+        <div className="a-period">
+          <div className="segmented" role="group" aria-label="Period">
+            {PRESETS.map((p) => (
+              <button key={p.preset} type="button" aria-pressed={p.preset === preset} onClick={() => onRange(presetRange(p.preset, index))}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {!desktop && (
+            <button
+              type="button"
+              className={preset === null ? 'a-dates-toggle a-custom' : 'a-dates-toggle'}
+              aria-label="Dates"
+              aria-expanded={showDates}
+              aria-controls={showDates ? datesId : undefined}
+              onClick={() => setOpened(!showDates)}
+            >
+              <Icon name="calendar" />
             </button>
-          ))}
+          )}
         </div>
-        <div className="a-dates">
-          <DateField label="From" value={range.from} index={index} onPick={(d) => onRange(withFrom(range, d, index))} />
-          <DateField label="To" value={range.to} index={index} onPick={(d) => onRange(withTo(range, d, index))} />
-        </div>
+        {showDates && (
+          <div className="a-dates" id={datesId}>
+            <DateField label="From" value={range.from} index={index} onPick={(d) => pickRange(withFrom(range, d, index))} />
+            <DateField label="To" value={range.to} index={index} onPick={(d) => pickRange(withTo(range, d, index))} />
+          </div>
+        )}
         <div className="segmented" role="group" aria-label="Days">
           {DAY_FILTERS.map((f) => (
             <button key={f.filter} type="button" aria-pressed={f.filter === filter} onClick={() => onFilter(f.filter)}>

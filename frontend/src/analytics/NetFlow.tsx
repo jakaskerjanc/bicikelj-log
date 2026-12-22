@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import type { Station } from '../data/types';
 import type { AnalyticsDay } from './data';
-import { formatNet } from './format';
+import { formatNet, GAIN, LOSS } from './format';
 import { netByStation, WINDOWS, type NetWindow, type Ranked } from './metrics';
 import { NetMap, type NetItem } from './NetMap';
 import { stationName } from './Rankings';
@@ -18,11 +18,22 @@ interface Props {
   stations: Map<string, Station>;
 }
 
-function NetList({ title, items, stations }: { title: string; items: Ranked[]; stations: Map<string, Station> }) {
+interface NetListProps {
+  title: string;
+  /** The circle colour of this direction on the map. */
+  color: string;
+  items: Ranked[];
+  stations: Map<string, Station>;
+}
+
+function NetList({ title, color, items, stations }: NetListProps) {
   const id = useId();
   return (
     <div>
-      <h3 id={id}>{title}</h3>
+      <h3 id={id}>
+        <span className="a-swatch a-swatch-round" style={{ background: color }} />
+        {title}
+      </h3>
       <ol aria-labelledby={id}>
         {items.map((r) => (
           <li key={r.id}>
@@ -65,12 +76,12 @@ export function NetFlow({ token, days, stations }: Props) {
         </span>
       </div>
       <NetMap token={token} items={items} />
-      <p className="muted">
+      <p className="a-foot">
         Returns minus pickups. The data has no trips, so this shows where bikes gather, not the routes they took.
       </p>
       <div className="a-ranks">
-        <NetList title="Gaining bikes" items={gains} stations={stations} />
-        <NetList title="Losing bikes" items={losses} stations={stations} />
+        <NetList title="Gaining bikes" color={GAIN} items={gains} stations={stations} />
+        <NetList title="Losing bikes" color={LOSS} items={losses} stations={stations} />
       </div>
     </Section>
   );

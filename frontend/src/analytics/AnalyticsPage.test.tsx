@@ -1,12 +1,21 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { BASE_URL, FAIL, mockFetch, NOT_FOUND, type Routes } from '../test/fixtures';
+import { setViewport } from '../test/viewport';
 import { AnalyticsPage } from './AnalyticsPage';
 import type { AnalyticsDay } from './data';
 import { analyticsRoutes, makeDays, stationDay } from './testData';
 
-vi.mock('./NetMap', () => ({ NetMap: () => null }));
+/** How many maps were made: each one is a billed Mapbox load. */
+let netMaps = 0;
+vi.mock('./NetMap', () => ({
+  NetMap: () => {
+    useEffect(() => void (netMaps += 1), []);
+    return null;
+  },
+}));
 
 const at = (hour: number, n: number) => Array.from({ length: 24 }, (_, h) => (h === hour ? n : 0));
 /** A day with one station and `n` pickups at 8:00. */
@@ -214,5 +223,127 @@ describe('AnalyticsPage weather', () => {
     expect((await screen.findAllByText("Weather isn't available right now.")).length).toBeGreaterThan(0);
     for (const name of ['Totals', 'Pickups over time', 'Stations', 'Where bikes go']) expect(section(name)).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Gaining bikes' })).toBeInTheDocument();
+  });
+});
+
+/** Holds back one month file until released, then serves or fails it. */
+function holdMonth(fetchFn: ReturnType<typeof mockFetch>, file: string) {
+  const serve = fetchFn.getMockImplementation()!;
+  let release!: (ok: boolean) => void;
+  const gate = new Promise<boolean>((resolve) => (release = resolve));
+  fetchFn.mockImplementation(async (input) => {
+    if (String(input).endsWith(file) && !(await gate)) {
+      fetchFn.mockImplementation(serve);
+      return new Response('error', { status: 500 });
+    }
+    return serve(input);
+  });
+  return release;
+}
+
+describe('AnalyticsPage while the range changes', () => {
+  it('keeps the figures and the choices while another month loads', async () => {
+    const user = userEvent.setup();
+    netMaps = 0;
+    const release = holdMonth(await renderPage(), '2026-09.json');
+    await user.click(screen.getByRole('button', { name: 'Afternoon' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
+
+    expect(screen.getByRole('status', { name: 'Loading analytics' })).toBeInTheDocument();
+    expect(section('Totals')).toBeInTheDocument();
+    expect(counted()).toContain('24 Nov 2026 to 21 Dec 2026'); // what the figures on screen still cover
+
+    release(true);
+    await waitFor(() => expect(counted()).toContain('11 Sep 2026 to 21 Dec 2026'));
+    expect(screen.queryByRole('status', { name: 'Loading analytics' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Afternoon' })).toHaveAttribute('aria-pressed', 'true');
+    expect(netMaps).toBe(1);
+  });
+
+  it('shows no figures when that month fails, and keeps the map for the retry', async () => {
+    const user = userEvent.setup();
+    netMaps = 0;
+    const release = holdMonth(await renderPage(), '2026-09.json');
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    release(false);
+    expect(await screen.findByText("Couldn't load analytics.")).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Totals' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(counted()).toContain('11 Sep 2026'));
+    expect(section('Totals')).toBeInTheDocument();
+    expect(netMaps).toBe(1);
+  });
+
+  it('keeps the map through a selection without a complete day', async () => {
+    netMaps = 0;
+    await renderPage(analyticsRoutes(withDay('2026-12-21', partial)));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-21' } });
+    expect(screen.queryByRole('region', { name: 'Totals' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } });
+    expect(section('Totals')).toBeInTheDocument();
+    expect(netMaps).toBe(1);
+  });
+});
+
+describe('AnalyticsPage charts', () => {
+  const chartButtons = (name: string) => within(section(name)).getAllByRole('button');
+  const stops = (name: string) => chartButtons(name).filter((b) => b.getAttribute('tabindex') === '0');
+
+  it('gives each chart one tab stop and moves inside it with the arrow keys', async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    expect(stops('Pickups by hour')).toHaveLength(1);
+    expect(stops('Pickups over time')).toHaveLength(1);
+    act(() => stops('Pickups over time')[0].focus());
+    const focused = () => document.activeElement?.getAttribute('aria-label');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(focused()).toBe('Sun 20 Dec: 1,000 pickups');
+    expect(stops('Pickups over time')).toEqual([document.activeElement]);
+    await user.keyboard('{Home}');
+    expect(focused()).toBe('Tue 24 Nov: 2,000 pickups');
+    await user.keyboard('{ArrowLeft}');
+    expect(focused()).toBe('Tue 24 Nov: 2,000 pickups');
+    await user.keyboard('{End}{ArrowRight}');
+    expect(focused()).toBe('Mon 21 Dec: 2,000 pickups');
+
+    await user.tab();
+    expect(chartButtons('Pickups over time')).not.toContain(document.activeElement);
+  });
+
+  it('keeps the picked day when the range changes', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^Fri 18 Dec/ }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-02' } });
+    expect(section('Pickups over time')).toHaveTextContent('Fri 18 Dec: 2,000 pickups');
+    expect(stops('Pickups over time')[0]).toHaveAccessibleName('Fri 18 Dec: 2,000 pickups');
+  });
+
+  it('starts on the newest day whose weather is known', async () => {
+    const weather = DAYS.filter((d) => d.date <= '2026-12-19').map((d) => ({ date: d.date, rain: 0, temp: 8 }));
+    await renderPage({ ...analyticsRoutes(DAYS), 'daily.json': { source: 'ARSO', days: weather } });
+    await waitFor(() => expect(stops('Pickups over time')[0]).toHaveAccessibleName('Sat 19 Dec: 1,000 pickups'));
+  });
+});
+
+describe('AnalyticsPage filters on a phone', () => {
+  it('keeps the date fields behind a button until a custom range needs them', async () => {
+    const user = userEvent.setup();
+    setViewport('mobile');
+    await renderPage();
+    const dates = () => screen.getByRole('button', { name: 'Dates' });
+    expect(screen.queryByLabelText('From')).toBeNull();
+    expect(dates()).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(dates());
+    expect(dates()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-02' } });
+    await user.click(screen.getByRole('button', { name: 'Weekdays' }));
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-02');
+
+    await user.click(dates());
+    expect(screen.queryByLabelText('From')).toBeNull();
+    expect(counted()).toContain('2 Dec 2026');
   });
 });

@@ -33,9 +33,10 @@ export function Rankings({ rankings, stations }: Props) {
               </li>
             ))}
           </ol>
+          {rankings[list.key].length === 0 && <p className="muted">None.</p>}
         </div>
       ))}
-      <p className="muted">Busiest counts pickups plus returns.</p>
+      <p className="a-foot">Busiest counts pickups plus returns.</p>
     </div>
   );
 }

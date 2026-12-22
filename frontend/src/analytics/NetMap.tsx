@@ -6,7 +6,7 @@ import type { FeatureCollection, Point } from 'geojson';
 import { useEffect, useRef, useState } from 'react';
 import { titleCase } from '../data/stations';
 import type { Station } from '../data/types';
-import { formatNet } from './format';
+import { formatNet, GAIN, LOSS } from './format';
 
 export interface NetItem {
   station: Station;
@@ -15,8 +15,6 @@ export interface NetItem {
 
 /** Bikes a day under which a station counts as unchanged. */
 export const NET_NEUTRAL = 0.5;
-const GAIN = '#2563a8';
-const LOSS = '#b4540a';
 const NEUTRAL = '#7b8a8f';
 const MIN_RADIUS = 4;
 const MAX_RADIUS = 20;
@@ -74,7 +72,10 @@ export function NetMap({ token, items }: { token: string; items: NetItem[] }) {
       return;
     }
     mapRef.current = map;
-    const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: true });
+    // A wheel needs Ctrl here, so a mouse gets buttons too.
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+    // Its own class: the station popup's styles would give a one-line label a wide, unpadded box.
+    const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: true, className: 'a-popup', offset: 8 });
     const show = (e: mapboxgl.MapMouseEvent) => {
       const label = e.features?.[0]?.properties?.label;
       if (label) popup.setLngLat(e.lngLat).setText(String(label)).addTo(map);
@@ -144,6 +145,7 @@ export function NetMap({ token, items }: { token: string; items: NetItem[] }) {
             {label}
           </li>
         ))}
+        <li>Larger circle, larger change</li>
       </ul>
     </>
   );

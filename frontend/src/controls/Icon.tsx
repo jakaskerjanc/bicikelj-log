@@ -5,6 +5,8 @@ const PATHS = {
   help: 'M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.2',
   alert: 'M12 7.5v5.5',
   chart: 'M4 4v16h16M9 16v-5M13.5 16V8M18 16v-7',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
 } as const;
 
 /** Icons drawn inside a ring, with a dot below their stroke (the question mark's and the exclamation mark's). */

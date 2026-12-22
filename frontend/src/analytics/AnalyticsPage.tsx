@@ -1,13 +1,14 @@
 // The Analytics page: one scrolling page of figures that follow a shared date and weekday filter.
 
 import { useMemo, useState } from 'react';
+import { Icon } from '../controls/Icon';
 import { formatPercent } from '../data/stations';
 import type { Station } from '../data/types';
 import type { AnalyticsDay } from './data';
 import { Filters } from './Filters';
 import { formatCount, formatDate, formatDay } from './format';
 import { HourChart } from './HourChart';
-import { hourly, rankings, summarize, trend, type Summary } from './metrics';
+import { hourly, isComplete, rankings, summarize, trend, type Summary } from './metrics';
 import { NetFlow } from './NetFlow';
 import { presetRange, selectDays, type DateRange, type DayFilter } from './range';
 import { Rankings } from './Rankings';
@@ -47,7 +48,7 @@ function Totals({ summary }: { summary: Summary }) {
           </div>
         ))}
       </dl>
-      <p className="muted">
+      <p className="a-foot">
         Counts are read every 5 minutes, so a bike taken and another returned in between cancel out. Real use is higher.
       </p>
     </Section>
@@ -67,9 +68,7 @@ function Figures({ days, range, filter, stations, token, weather }: FiguresProps
   const selected = useMemo(() => selectDays(days, range, filter), [days, range.from, range.to, filter]);
   const summary = useMemo(() => summarize(selected), [selected]);
   const recorded = useMemo(() => new Set(days.map((d) => d.date)), [days]);
-  if (!summary) {
-    return <p className="a-message">No complete days in this selection.</p>;
-  }
+  if (!summary) return null;
   const { unit, bars } = trend(selected, range);
   const hours = hourly(selected);
   const barWeather = weather.status === 'ready' ? weatherForBars(bars, selected, weather.days) : null;
@@ -80,11 +79,11 @@ function Figures({ days, range, filter, stations, token, weather }: FiguresProps
       <p className="a-counted">{countedLine(summary, range)}</p>
       <Totals summary={summary} />
       <Section title="Pickups over time">
-        {unit === 'week' && <p className="muted">Weekly averages of complete days.</p>}
+        {unit === 'week' && <p className="a-sub">Weekly averages of complete days.</p>}
         <TrendChart unit={unit} bars={bars} recorded={recorded} weather={barWeather} />
         {barWeather && (
           <>
-            <p className="muted">
+            <p className="a-foot">
               Rain and temperature from 6:00 to 22:00.
               {knownTo && knownTo < range.to && ` Weather is known up to ${formatDate(knownTo)}.`}
             </p>
@@ -94,12 +93,12 @@ function Figures({ days, range, filter, stations, token, weather }: FiguresProps
         {weather.status === 'unavailable' && <WeatherUnavailable />}
       </Section>
       <Section title="Pickups by hour">
-        <p className="muted">Pickups in an average hour.</p>
+        <p className="a-sub">Pickups in an average hour.</p>
         <HourChart weekday={hours.weekday} off={hours.off} />
       </Section>
       <Section title="Stations">
         <Rankings rankings={rankings(selected)} stations={stations} />
-        <p className="muted">Between 6:00 and 22:00. A closed station or a faulty sensor can also look empty or full.</p>
+        <p className="a-foot">Between 6:00 and 22:00. A closed station or a faulty sensor can also look empty or full.</p>
       </Section>
       <NetFlow token={token} days={selected} stations={stations} />
     </>
@@ -108,7 +107,7 @@ function Figures({ days, range, filter, stations, token, weather }: FiguresProps
 
 function Notes() {
   return (
-    <Section title="How this is measured">
+    <Section title="How this is measured" plain>
       <ul className="a-notes">
         <li>Station counts are recorded every 5 minutes. A fall between two counts is read as pickups, a rise as returns.</li>
         <li>
@@ -124,43 +123,102 @@ function Notes() {
   );
 }
 
+/** What the figures on screen were made from. */
+interface Shown {
+  days: AnalyticsDay[];
+  range: DateRange;
+  filter: DayFilter;
+}
+
+/** The shape of the page while nothing has arrived yet. */
+function Skeleton() {
+  return (
+    <div role="status" aria-label="Loading analytics" className="a-figures">
+      <div className="skeleton a-skeleton-line" />
+      <div className="skeleton a-skeleton" />
+      <div className="skeleton a-skeleton a-skeleton-chart" />
+    </div>
+  );
+}
+
 export function AnalyticsPage({ baseUrl, mapboxToken }: { baseUrl: string; mapboxToken: string }) {
   const [picked, setPicked] = useState<DateRange | null>(null);
   const [filter, setFilter] = useState<DayFilter>('all');
   const { status, index, stations, days, retry } = useAnalytics(baseUrl, picked);
   const weather = useWeather(baseUrl);
   const range = picked ?? (index ? presetRange('4w', index) : null);
+  const countable = useMemo(
+    () => status === 'ready' && !!range && selectDays(days, range, filter).some(isComplete),
+    [status, days, range?.from, range?.to, filter],
+  );
+  // The last selection that had figures stays on screen, dimmed, while the next one loads, and stays
+  // mounted while there is nothing to show. So the page doesn't jump, the choices inside it survive, and
+  // the map isn't loaded (and billed) again.
+  const [last, setLast] = useState<Shown | null>(null);
+  const current = countable && range ? { days, range, filter } : null;
+  if (
+    current &&
+    (last?.days !== days || last.filter !== filter || last.range.from !== current.range.from || last.range.to !== current.range.to)
+  ) {
+    setLast(current);
+  }
+  const view = current ?? last;
+  const loading = status === 'loading';
+  const showing = view !== null && (countable || loading);
   return (
     <main className="analytics" aria-label="Analytics">
       <header className="a-head">
         <div className="a-wrap">
-          <a href="#">Map</a>
+          <a href="#">
+            <Icon name="back" size={18} />
+            Map
+          </a>
           <h1 tabIndex={-1}>Analytics</h1>
         </div>
       </header>
-      {index && range && <Filters index={index} range={range} filter={filter} onRange={setPicked} onFilter={setFilter} />}
+      {index && range ? (
+        <Filters index={index} range={range} filter={filter} busy={loading} onRange={setPicked} onFilter={setFilter} />
+      ) : (
+        // Holds the filter bar's place, so the page doesn't jump when the index arrives.
+        loading && <div className="a-filters a-filters-empty" aria-hidden="true" />
+      )}
       <div className="a-wrap a-body">
-        {status === 'missing' && <p className="a-message">Analytics isn&apos;t available yet.</p>}
+        {status === 'missing' && (
+          <div className="a-card a-state">
+            <p>Analytics isn&apos;t available yet.</p>
+          </div>
+        )}
         {status === 'error' && (
-          <div className="a-message error">
+          <div className="a-card a-state error" role="alert">
+            <Icon name="alert" size={24} />
             <p>Couldn&apos;t load analytics.</p>
             <button type="button" onClick={retry}>
               Retry
             </button>
           </div>
         )}
-        {status === 'loading' && (
-          <div role="status" aria-label="Loading analytics">
-            <div className="skeleton a-skeleton" />
-            <div className="skeleton a-skeleton" />
+        {status === 'ready' && !countable && (
+          <div className="a-card a-state">
+            <p>No complete days in this selection.</p>
           </div>
         )}
-        {status === 'ready' && range && (
-          <Figures days={days} range={range} filter={filter} stations={stations} token={mapboxToken} weather={weather} />
+        {loading && !view && <Skeleton />}
+        {loading && view && <span role="status" aria-label="Loading analytics" className="visually-hidden" />}
+        {view && (
+          <div className={loading ? 'a-figures a-stale' : 'a-figures'} hidden={!showing} aria-busy={loading}>
+            <Figures
+              days={view.days}
+              range={view.range}
+              filter={view.filter}
+              stations={stations}
+              token={mapboxToken}
+              weather={weather}
+            />
+          </div>
         )}
         {/* The comparison needs only the index, so it never waits for month files. */}
-        {(status === 'ready' || status === 'loading') && index && <WeatherEffect index={index.days} weather={weather} />}
-        {status === 'ready' && <Notes />}
+        {(status === 'ready' || loading) && index && <WeatherEffect index={index.days} weather={weather} />}
+        {(status === 'ready' || (loading && view)) && <Notes />}
       </div>
     </main>
   );

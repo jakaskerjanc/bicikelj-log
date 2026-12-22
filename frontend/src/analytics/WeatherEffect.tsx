@@ -5,7 +5,7 @@ import { weatherEffect, type EffectGroup } from './weather';
 
 export function WeatherCredit() {
   return (
-    <p className="muted">
+    <p className="a-credit">
       <a href="https://meteo.arso.gov.si/" target="_blank" rel="noreferrer">
         Vir: ARSO
       </a>
@@ -14,7 +14,7 @@ export function WeatherCredit() {
   );
 }
 
-export const WeatherUnavailable = () => <p className="muted">Weather isn&apos;t available right now.</p>;
+export const WeatherUnavailable = () => <p className="a-foot">Weather isn&apos;t available right now.</p>;
 
 const percent = (x: number) => {
   const n = Math.round(x * 100);
@@ -33,9 +33,11 @@ function Groups({ title, groups }: { title: string; groups: EffectGroup[] }) {
           const width = g.median === null ? 0 : (Math.min(Math.abs(g.median), SCALE) / SCALE) * 50;
           return (
             <li key={g.label}>
-              <span className="a-group-label">{g.label}</span> <b>{g.median === null ? 'too few to say' : `${percent(g.median)} %`}</b>
-              <span className="a-zero" aria-hidden="true">
-                <span style={{ width: `${width}%`, left: `${(g.median ?? 0) < 0 ? 50 - width : 50}%` }} />
+              <span className="a-group-label">{g.label}</span>{' '}
+              {g.median === null ? <span className="a-unsaid">too few to say</span> : <b>{percent(g.median)} %</b>}
+              {/* No median, no track: an empty one would read as no change. */}
+              <span className={g.median === null ? 'a-zero a-zero-none' : 'a-zero'} aria-hidden="true">
+                {g.median !== null && <span style={{ width: `${width}%`, left: `${g.median < 0 ? 50 - width : 50}%` }} />}
               </span>
               <small>
                 {g.days} {g.days === 1 ? 'day' : 'days'}
@@ -57,7 +59,7 @@ export function WeatherEffect({ index, weather }: { index: IndexDay[]; weather: 
     <Section title="Weather and usage">
       {effect ? (
         <>
-          <p className="muted">
+          <p className="a-sub">
             All recorded weekdays, whatever the filter above, without holidays, Christmas week and bridge days. Each day is
             compared with dry weekdays within two weeks of it. This shows what happened on such days, not proof that the
             weather caused it.

@@ -29,6 +29,7 @@ vi.mock('mapbox-gl', () => {
       return this.sources.has(id) ? { setData } : undefined;
     }
     addLayer() {}
+    addControl() {}
     getCanvas() {
       return { style: {} };
     }
@@ -49,7 +50,8 @@ vi.mock('mapbox-gl', () => {
     }
     remove() {}
   }
-  return { default: { Map, Popup, accessToken: '' } };
+  class NavigationControl {}
+  return { default: { Map, Popup, NavigationControl, accessToken: '' } };
 });
 
 const items = [

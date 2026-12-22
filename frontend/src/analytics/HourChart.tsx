@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LinePath } from '@visx/shape';
-import { CHART_H, CHART_W, column, Plot, yAxis } from './chart';
+import { useIsDesktop } from '../useIsDesktop';
+import { CHART_W, Columns, Dot, Plot, XAxis, yAxis } from './chart';
 import { formatCount } from './format';
 import type { Hourly } from './metrics';
 
@@ -10,39 +11,35 @@ const SERIES = [
 ] as const;
 
 const WIDTH = CHART_W / 24;
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const AXIS_HOURS = [0, 3, 6, 9, 12, 15, 18, 21];
 
 export function HourChart({ weekday, off }: { weekday: Hourly | null; off: Hourly | null }) {
   const [active, setActive] = useState(8);
+  const desktop = useIsDesktop();
   const shown = SERIES.flatMap((s) => {
     const values = s.key === 'weekday' ? weekday : off;
     return values ? [{ ...s, values }] : [];
   });
   const { y, ticks } = yAxis(Math.max(0, ...shown.flatMap((s) => s.values.map((v) => v ?? 0))));
+  const figure = (value: number | null) => (value === null ? 'no data' : formatCount(value));
   const label = (hour: number) =>
-    `${hour}:00: ${shown
-      .map((s) => {
-        const value = s.values[hour];
-        return `${s.label.toLowerCase()} ${value === null ? 'no data' : formatCount(value)}`;
-      })
-      .join(', ')}`;
+    `${hour}:00: ${shown.map((s) => `${s.label.toLowerCase()} ${figure(s.values[hour])}`).join(', ')}`;
   return (
     <>
-      <ul className="a-legend">
-        {shown.map((s) => (
-          <li key={s.key}>
-            <span className="a-swatch" style={{ background: s.color }} />
-            {s.label}
-          </li>
-        ))}
-      </ul>
-      <p className="a-readout">{label(active)}</p>
+      {/* The readout is the legend too: each line's name stands beside its figure. */}
+      <div className="a-readout a-hours">
+        <span>{active}:00</span>
+        <ul className="a-legend">
+          {shown.map((s) => (
+            <li key={s.key}>
+              <span className="a-swatch" style={{ background: s.color }} />
+              {s.label} <b>{figure(s.values[active])}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
       <Plot ticks={ticks}>
-        {HOURS.map((hour) => (
-          <g key={hour} {...column(label(hour), () => setActive(hour))}>
-            <rect className="a-hit" x={hour * WIDTH} y={0} width={WIDTH} height={CHART_H} />
-          </g>
-        ))}
+        <Columns label="Hourly figures" count={24} active={active} onPick={setActive} name={label} />
         {shown.map((s) => (
           <LinePath
             key={s.key}
@@ -55,12 +52,12 @@ export function HourChart({ weekday, off }: { weekday: Hourly | null; off: Hourl
             stroke={s.color}
           />
         ))}
+        {shown.map((s) => {
+          const value = s.values[active];
+          return value === null ? null : <Dot key={s.key} x={(active + 0.5) * WIDTH} y={y(value)} color={s.color} />;
+        })}
       </Plot>
-      <div className="a-xaxis a-xaxis-hours" aria-hidden="true">
-        {[0, 6, 12, 18].map((h) => (
-          <span key={h}>{h}:00</span>
-        ))}
-      </div>
+      <XAxis labels={AXIS_HOURS.map((h) => ({ at: (h + 0.5) / 24, text: desktop ? `${h}:00` : String(h) }))} />
     </>
   );
 }
