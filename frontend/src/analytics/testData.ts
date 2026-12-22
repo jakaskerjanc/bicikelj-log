@@ -53,7 +53,13 @@ export function analyticsRoutes(days: AnalyticsDay[]): Routes {
       first: sorted[0].date,
       last: sorted[sorted.length - 1].date,
       months,
-      days: sorted.map((d) => ({ date: d.date, day_type: d.dayType, reduced: false, minutes: 1440, daytime_pickups: 2 })),
+      days: sorted.map((d) => ({
+        date: d.date,
+        day_type: d.dayType,
+        reduced: false,
+        minutes: d.minutes.reduce((a, b) => a + b, 0),
+        daytime_pickups: Object.values(d.stations).reduce((a, s) => a + s.pickups.slice(6, 22).reduce((x, y) => x + y, 0), 0),
+      })),
     },
     ...Object.fromEntries(months.map((m) => [`${m}.json`, makeMonthDoc(m, sorted.filter((d) => d.date.startsWith(m)))])),
   };

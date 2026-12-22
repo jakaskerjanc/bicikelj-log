@@ -318,6 +318,86 @@
   margin-top: 12px;
 }
 
+/* ---- Weather ---- */
+.a-card a {
+  color: var(--accent);
+}
+
+.a-readout-weather {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.a-strip-title {
+  margin: 8px 0 2px;
+  padding-left: 46px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.a-strip {
+  display: block;
+  width: calc(100% - 46px);
+  height: 40px;
+  margin-left: 46px;
+  overflow: visible;
+}
+
+.a-effects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.a-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.a-groups li {
+  padding: 4px 0;
+}
+
+.a-groups b {
+  float: right;
+}
+
+.a-zero {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 3px 0;
+  background: var(--surface-track);
+  border-radius: 3px;
+}
+
+.a-zero::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 1px;
+  background: var(--muted);
+}
+
+.a-zero span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--ink-shell-soft);
+}
+
+.a-groups small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 @media (max-width: 639px) {
   .a-map {
     height: 320px;

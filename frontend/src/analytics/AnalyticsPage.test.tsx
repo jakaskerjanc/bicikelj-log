@@ -136,3 +136,67 @@ describe('AnalyticsPage', () => {
   });
 });
 
+
+describe('AnalyticsPage weather', () => {
+  const wet = new Set(['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-11-16', '2026-11-17']);
+  const weatherDays = (to: string) =>
+    DAYS.filter((d) => d.date <= to).map((d) => ({
+      date: d.date,
+      rain: wet.has(d.date) ? (d.date < '2026-11-01' ? 3.4 : 12) : 0,
+      temp: 8,
+    }));
+  const routes = (to = '2026-12-21'): Routes => ({
+    ...analyticsRoutes(DAYS),
+    'daily.json': { source: 'ARSO', days: weatherDays(to) },
+  });
+  const rows = () => within(section('Weather and usage')).getAllByRole('listitem').map((li) => li.textContent ?? '');
+  const row = (label: string) => rows().find((t) => t.startsWith(label))!;
+
+  it('shows each group with its days, the note and the credit', async () => {
+    await renderPage(routes());
+    const weather = section('Weather and usage');
+    expect(row('2–10 mm')).toMatch(/5 days.*few days/);
+    expect(row('2–10 mm')).toContain('%');
+    expect(row('10 mm or more')).toContain('2 days');
+    expect(row('10 mm or more')).toContain('too few to say');
+    expect(row('10 mm or more')).not.toContain('%');
+    expect(weather).toHaveTextContent(
+      'All recorded weekdays, whatever the filter above, without holidays, Christmas week and bridge days. Each day is compared with dry weekdays within two weeks of it. This shows what happened on such days, not proof that the weather caused it.',
+    );
+    const credit = within(weather).getByRole('link', { name: 'Vir: ARSO' });
+    expect(credit).toHaveAttribute('href', 'https://meteo.arso.gov.si/');
+    expect(weather).toHaveTextContent('Ljubljana Bežigrad');
+  });
+
+  it('ignores the page filter', async () => {
+    const user = userEvent.setup();
+    await renderPage(routes());
+    const before = rows();
+    await user.click(screen.getByRole('button', { name: 'Weekends & holidays' }));
+    expect(rows()).toEqual(before);
+  });
+
+  it('adds the weather to the trend', async () => {
+    await renderPage(routes('2026-12-19'));
+    const trend = section('Pickups over time');
+    expect(trend).toHaveTextContent('Rain and temperature from 6:00 to 22:00.');
+    expect(trend).toHaveTextContent('Weather is known up to 19 Dec 2026.');
+    expect(within(trend).getByRole('link', { name: 'Vir: ARSO' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Fri 18 Dec/ }));
+    expect(trend).toHaveTextContent('0.0 mm rain, 8 °C');
+    fireEvent.click(screen.getByRole('button', { name: /^Mon 21 Dec/ }));
+    expect(trend).toHaveTextContent('weather unknown');
+  });
+
+  it('does not mention the end of the weather when it covers the range', async () => {
+    await renderPage(routes());
+    expect(screen.queryByText(/Weather is known up to/)).toBeNull();
+  });
+
+  it.each([['fails', FAIL], ['is missing', NOT_FOUND]])('keeps the rest when the weather file %s', async (_, answer) => {
+    await renderPage({ ...analyticsRoutes(DAYS), 'daily.json': answer });
+    expect((await screen.findAllByText("Weather isn't available right now.")).length).toBeGreaterThan(0);
+    for (const name of ['Totals', 'Pickups over time', 'Stations', 'Where bikes go']) expect(section(name)).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Gaining bikes' })).toBeInTheDocument();
+  });
+});

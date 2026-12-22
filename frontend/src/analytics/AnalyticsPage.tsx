@@ -14,6 +14,9 @@ import { Rankings } from './Rankings';
 import { Section } from './Section';
 import { TrendChart } from './TrendChart';
 import { useAnalytics } from './useAnalytics';
+import { useWeather, type WeatherData } from './useWeather';
+import { weatherForBars } from './weather';
+import { WeatherCredit, WeatherEffect, WeatherUnavailable } from './WeatherEffect';
 import './analytics.css';
 
 function countedLine(summary: Summary | null, range: DateRange): string {
@@ -57,9 +60,10 @@ interface FiguresProps {
   filter: DayFilter;
   stations: Map<string, Station>;
   token: string;
+  weather: WeatherData;
 }
 
-function Figures({ days, range, filter, stations, token }: FiguresProps) {
+function Figures({ days, range, filter, stations, token, weather }: FiguresProps) {
   const selected = useMemo(() => selectDays(days, range, filter), [days, range.from, range.to, filter]);
   const summary = useMemo(() => summarize(selected), [selected]);
   const recorded = useMemo(() => new Set(days.map((d) => d.date)), [days]);
@@ -68,13 +72,26 @@ function Figures({ days, range, filter, stations, token }: FiguresProps) {
   }
   const { unit, bars } = trend(selected, range);
   const hours = hourly(selected);
+  const barWeather = weather.status === 'ready' ? weatherForBars(bars, selected, weather.days) : null;
+  const known = weather.days.filter((d) => d.rain !== null || d.temp !== null);
+  const knownTo = known[known.length - 1]?.date;
   return (
     <>
       <p className="a-counted">{countedLine(summary, range)}</p>
       <Totals summary={summary} />
       <Section title="Pickups over time">
         {unit === 'week' && <p className="muted">Weekly averages of complete days.</p>}
-        <TrendChart unit={unit} bars={bars} recorded={recorded} />
+        <TrendChart unit={unit} bars={bars} recorded={recorded} weather={barWeather} />
+        {barWeather && (
+          <>
+            <p className="muted">
+              Rain and temperature from 6:00 to 22:00.
+              {knownTo && knownTo < range.to && ` Weather is known up to ${formatDate(knownTo)}.`}
+            </p>
+            <WeatherCredit />
+          </>
+        )}
+        {weather.status === 'unavailable' && <WeatherUnavailable />}
       </Section>
       <Section title="Pickups by hour">
         <p className="muted">Pickups in an average hour.</p>
@@ -111,6 +128,7 @@ export function AnalyticsPage({ baseUrl, mapboxToken }: { baseUrl: string; mapbo
   const [picked, setPicked] = useState<DateRange | null>(null);
   const [filter, setFilter] = useState<DayFilter>('all');
   const { status, index, stations, days, retry } = useAnalytics(baseUrl, picked);
+  const weather = useWeather(baseUrl);
   const range = picked ?? (index ? presetRange('4w', index) : null);
   return (
     <main className="analytics" aria-label="Analytics">
@@ -138,11 +156,11 @@ export function AnalyticsPage({ baseUrl, mapboxToken }: { baseUrl: string; mapbo
           </div>
         )}
         {status === 'ready' && range && (
-          <>
-            <Figures days={days} range={range} filter={filter} stations={stations} token={mapboxToken} />
-            <Notes />
-          </>
+          <Figures days={days} range={range} filter={filter} stations={stations} token={mapboxToken} weather={weather} />
         )}
+        {/* The comparison needs only the index, so it never waits for month files. */}
+        {(status === 'ready' || status === 'loading') && index && <WeatherEffect index={index.days} weather={weather} />}
+        {status === 'ready' && <Notes />}
       </div>
     </main>
   );

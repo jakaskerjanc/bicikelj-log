@@ -150,4 +150,19 @@ writeFileSync(
   }),
 );
 
+// Daytime weather, ending two days before the bike data as ARSO runs late.
+mkdirSync(new URL('weather/', OUT), { recursive: true });
+writeFileSync(
+  new URL('weather/daily.json', OUT),
+  JSON.stringify({
+    source: 'ARSO',
+    station: 'Ljubljana Bežigrad',
+    days: summaries.slice(0, -2).map((d, i) => ({
+      date: d.date,
+      rain: i % 9 === 4 ? 12.5 : i % 7 === 3 ? 4.2 : i % 11 === 5 ? 0.8 : 0,
+      temp: round(18 - i / 8 + 3 * Math.sin(i / 3), 1),
+    })),
+  }),
+);
+
 console.log(`wrote ${DAYS.length + 1} files to ${OUT.pathname}`);
