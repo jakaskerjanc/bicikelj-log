@@ -53,7 +53,7 @@ export function InfoButton() {
             <p>
               <b>Typical</b> colours each station by how often it has been empty (<b>Bikes</b>) or full (
               <b>Docks</b>) at the chosen day and time. <b>Live</b> shows how many there are right now, refreshed
-              every 30 seconds.
+              every 30 seconds. <b>History</b> shows what was recorded on a past date and time.
             </p>
             <p>
               Plan a trip to get stations near your start and destination that are likely to have a bike and a free

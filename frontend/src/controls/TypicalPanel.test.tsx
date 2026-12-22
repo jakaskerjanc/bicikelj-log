@@ -14,7 +14,7 @@ function setup(overrides: Partial<TypicalPanelProps> = {}) {
     status: 'ready',
     daysUsed: 4.2,
     onRetry: vi.fn(),
-    onLive: vi.fn(),
+    onView: vi.fn(),
     ...overrides,
   };
   render(<TypicalPanel {...props} />);
@@ -102,7 +102,7 @@ describe('TypicalPanel', () => {
       expect(screen.getByRole('button', { name: 'Typical' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'false');
       await userEvent.click(screen.getByRole('button', { name: 'Live' }));
-      expect(props.onLive).toHaveBeenCalledWith(true);
+      expect(props.onView).toHaveBeenCalledWith('live');
     });
 
     it('swaps the day and time picker for the feed time and a count legend, and Typical turns it off', async () => {
@@ -118,7 +118,7 @@ describe('TypicalPanel', () => {
       expect(screen.queryByText('Empty')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
       await userEvent.click(screen.getByRole('button', { name: 'Typical' }));
-      expect(props.onLive).toHaveBeenCalledWith(false);
+      expect(props.onView).toHaveBeenCalledWith('typical');
     });
 
     it('the count legend follows docks mode', () => {

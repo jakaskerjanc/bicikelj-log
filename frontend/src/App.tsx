@@ -2,16 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LIVE_STATUS_URL } from './config';
 import { InfoButton } from './controls/InfoButton';
 import { TypicalPanel } from './controls/TypicalPanel';
+import type { View } from './controls/ViewToggle';
+import { snapshotAt } from './data/history';
 import { NO_LIVE, isStale } from './data/live';
 import type { Day, Mode } from './data/types';
+import { useHistory } from './data/useHistory';
 import { useLive } from './data/useLive';
 import { useTypical } from './data/useTypical';
 import { StationMap, type EndpointRole } from './map/StationMap';
 import { BottomSheet } from './station/BottomSheet';
+import { HistoryDetail } from './station/HistoryDetail';
 import { StationDetail } from './station/StationDetail';
 import { OUTSIDE_NOTICE, insideLjubljana } from './trip/boundary';
 import { dayName, nowInLjubljana } from './data/slots';
-import { formatClock, ljubljanaInstant, tripWhen, weekdayOf } from './trip/time';
+import { formatClock, ljubljanaInstant, minutesToTime, tripWhen, weekdayOf } from './trip/time';
 import { TripResultView } from './trip/TripResultView';
 import { TripSearch } from './trip/TripSearch';
 import type { LngLat, TripChoice, TripInputs } from './trip/types';
@@ -103,14 +107,31 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   // Live mode colours the map by the stations' current counts. While a trip is shown the map follows the trip
   // instead, so live mode steps aside and comes back when it is closed; the feed is still read (and refreshed)
   // for the trip, whose chances near the current time are live-adjusted (see trip/nowcast.ts).
-  const [liveOn, setLiveOn] = useState(false);
+  // History likewise steps aside for a trip.
+  const [view, setView] = useState<View>('typical');
   const tripWanted = tripChoice.from !== null && tripChoice.to !== null;
-  const showLive = liveOn && !tripWanted;
+  const showLive = view === 'live' && !tripWanted;
+  const showHistory = view === 'history' && !tripWanted;
   const liveData = useLive(liveUrl, showLive || tripWanted);
 
   const trip = useTrip(mapboxToken, tripInputs, meta, profiles, tripWanted ? liveData.live : null);
   const planning = trip.status !== 'idle';
-  const mapLive = showLive ? (liveData.live ?? NO_LIVE) : null;
+  const [historyDate, setHistoryDate] = useState<string | null>(null);
+  const [historyMinutes, setHistoryMinutes] = useState(initialSlot * 15);
+  const history = useHistory(baseUrl, historyDate, showHistory);
+  const historyMap = useMemo(
+    () =>
+      history.day && history.date
+        ? snapshotAt(history.day, ljubljanaInstant(history.date, minutesToTime(historyMinutes)))
+        : NO_LIVE,
+    [history.day, history.date, historyMinutes],
+  );
+  const mapLive = showLive ? (liveData.live ?? NO_LIVE) : showHistory ? historyMap : null;
+  // History opens at the time of day already on screen.
+  const changeView = (next: View) => {
+    if (next === 'history' && view !== 'history') setHistoryMinutes(slot * 15);
+    setView(next);
+  };
   // The station chart follows the clock in live mode, so its marker shows where today's typical day is now.
   useEffect(() => {
     if (!showLive) return;
@@ -171,7 +192,18 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
   };
 
   const station = meta?.stations.find((s) => s.id === selectedId) ?? null;
-  const detail = station && (
+  const detail = station && (showHistory ? (
+    <HistoryDetail
+      station={station}
+      day={history.day}
+      status={history.status}
+      date={history.date}
+      minutes={historyMinutes}
+      mode={mode}
+      compact={!desktop}
+      onMinutes={setHistoryMinutes}
+    />
+  ) : (
     <StationDetail
       station={station}
       profile={profile}
@@ -181,7 +213,7 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
       onSlot={setSlot}
       live={mapLive ? (mapLive.stations[station.id] ?? null) : undefined}
     />
-  );
+  ));
 
   const availability = (
     <TypicalPanel
@@ -204,7 +236,20 @@ export function App({ baseUrl, mapboxToken, initialDay, initialSlot, now: initia
             }
           : undefined
       }
-      onLive={setLiveOn}
+      history={
+        showHistory
+          ? {
+              status: history.status,
+              date: history.date,
+              days: history.days,
+              minutes: historyMinutes,
+              onDate: setHistoryDate,
+              onMinutes: setHistoryMinutes,
+              onRetry: history.retry,
+            }
+          : undefined
+      }
+      onView={changeView}
       tripLabel={
         planning
           ? `${tripChoice.timeMode === 'leave' ? 'Leave at' : 'Arrive by'} ${dayName(weekdayOf(tripTime.date))}, ${formatClock(

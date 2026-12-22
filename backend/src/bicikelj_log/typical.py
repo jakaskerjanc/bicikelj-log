@@ -89,6 +89,14 @@ def local_slot(ts: int) -> tuple[date, int]:
     return t.date(), (t.hour * 60 + t.minute) // SLOT_MINUTES
 
 
+def parse_status_line(line: bytes | str) -> tuple[str, int, float, float, bool]:
+    """(station_id, ts, bikes, docks, usable) of one raw status line; usable = installed and renting.
+    Raises ValueError, KeyError or TypeError on a bad line."""
+    r = json.loads(line)
+    usable = bool(r["is_installed"]) and bool(r["is_renting"])
+    return str(r["station_id"]), int(r["ts"]), float(r["bikes"]), float(r["docks"]), usable
+
+
 @dataclass(slots=True)  # ~0.5 M instances for the whole window; slots halve memory
 class _SlotSums:
     bikes: float = 0.0
@@ -119,10 +127,7 @@ class SlotAccumulator:
             if not line.strip():
                 continue
             try:
-                r = json.loads(line)
-                station_id, ts = str(r["station_id"]), int(r["ts"])
-                bikes, docks = float(r["bikes"]), float(r["docks"])
-                usable = bool(r["is_installed"]) and bool(r["is_renting"])
+                station_id, ts, bikes, docks, usable = parse_status_line(line)
                 day, slot = local_slot(ts)
             except (ValueError, KeyError, TypeError, OverflowError, OSError):
                 self.bad_lines += 1

@@ -65,6 +65,45 @@ special days, typical range, nowcast table): `docs/superpowers/specs/2026-12-08-
 the shrinkage K per station: `docs/superpowers/specs/2026-12-09-per-station-k-design.md`.
 The job's log line also counts `dead_polls` (0 bikes and 0 docks while renting, dropped).
 
+## Recorded history
+
+The daily job also writes yesterday's file (local time) with every station's bikes and free docks at
+every poll, about 16 KB gzipped per day, next to the typical profiles:
+
+```
+.../typical/v1/history/YYYY-MM-DD.json  {"date", "ts": [epoch s], "stations": {id: {"bikes": [], "docks": []}}}
+.../typical/v1/history/index.json       {"days": ["YYYY-MM-DD"]}
+```
+
+The arrays run parallel to `ts`; `null` means nothing usable was recorded (station missing, not renting,
+or a dead sensor). The app's **History** view shows the value nearest the chosen time, and "no data" if
+there is none within 10 minutes. These files are public.
+
+### Backfill
+
+`python -m bicikelj_log.backfill_history` publishes every recorded day up to yesterday that has no file
+yet, so it is safe to re-run (also to fill a day the nightly job missed). `--from` / `--to` limit the
+range, `--overwrite` rebuilds, `--dry-run` only lists the days.
+
+Against Azure it uses your `az login`. You need data roles on both storage accounts (being subscription
+Owner is not enough); new role assignments take a few minutes to apply:
+
+```bash
+ME=$(az ad signed-in-user show --query id -o tsv)
+RAW=<rawStorageAccount> PUB=<publicStorageAccount>   # az storage account list -g bicikelj-rg -o table
+id() { az storage account show -n "$1" -g bicikelj-rg --query id -o tsv; }
+az role assignment create --assignee "$ME" --role "Storage Blob Data Reader" --scope "$(id $RAW)"
+az role assignment create --assignee "$ME" --role "Storage Blob Data Contributor" --scope "$(id $PUB)"
+
+pip install -e ./backend
+export BICIKELJ_STORAGE_ACCOUNT_URL=https://$RAW.blob.core.windows.net
+export BICIKELJ_PUBLIC_ACCOUNT_URL=https://$PUB.blob.core.windows.net
+python -m bicikelj_log.backfill_history --dry-run
+python -m bicikelj_log.backfill_history
+```
+
+Locally (Azurite) set only `AZURE_STORAGE_CONNECTION_STRING="UseDevelopmentStorage=true"`.
+
 ## Backtest
 
 `python -m bicikelj_log.backtest` replays the nightly build leave-future-out: for each test

@@ -59,6 +59,11 @@ function offsetMs(instantMs: number): number {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+/** Minutes after midnight → `HH:mm`. */
+export function minutesToTime(minutes: number): string {
+  return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+}
+
 /**
  * Ljubljana wall clock (`YYYY-MM-DD`, `HH:mm`) → instant.
  * A time skipped by the spring-forward change moves ahead by the gap; a time repeated by the fall-back
@@ -124,8 +129,7 @@ export function tripWhen(day: Day, slot: number, now: Date): { date: string; tim
   const { date: today, hour, minute } = wallClock(now);
   const ahead = (DAYS.indexOf(day) - DAYS.indexOf(weekdayOf(today)) + 7) % 7;
   if (ahead === 0 && slot === hour * 4 + Math.floor(minute / 15)) return defaultTripTime(now);
-  const minutes = slot * 15;
-  return { date: addDays(today, ahead), time: `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}` };
+  return { date: addDays(today, ahead), time: minutesToTime(slot * 15) };
 }
 
 /** Ljubljana time of day as `5:04 AM`. */
@@ -138,6 +142,11 @@ export function formatClock(t: Date): string {
 export function formatDateOption(date: string, today: string): string {
   if (date === today) return 'Today';
   if (date === addDays(today, 1)) return 'Tomorrow';
+  return formatDay(date);
+}
+
+/** `Wed 4 Nov`. */
+export function formatDay(date: string): string {
   const [, month, day] = date.split('-').map(Number);
   return `${dayName(weekdayOf(date)).slice(0, 3)} ${day} ${MONTHS[month - 1]}`;
 }

@@ -2,6 +2,8 @@ import gzip
 import json
 from datetime import date, datetime, timezone
 
+import pytest
+
 import bicikelj_log.build_typical as bt
 from bicikelj_log.daytypes import DAY_TYPES
 from bicikelj_log.storage import BlobStore, PublicStore, public_blob_path
@@ -121,6 +123,18 @@ def test_main_logs_and_returns_one_on_config_failure(monkeypatch, capsys):
     assert bt.main() == 1
     line = last_log(capsys)
     assert line["ok"] is False and "no creds" in line["error"]
+
+
+@pytest.mark.parametrize("typical_code, history_code, expected", [(0, 0, 0), (1, 0, 1), (0, 1, 1)])
+def test_main_runs_both_steps_and_fails_if_either_does(monkeypatch, typical_code, history_code, expected):
+    ran = []
+    monkeypatch.setattr(bt.Config, "from_env", staticmethod(lambda: None))
+    monkeypatch.setattr(bt.BlobStore, "from_config", classmethod(lambda cls, config, create: None))
+    monkeypatch.setattr(bt.PublicStore, "from_config", classmethod(lambda cls, config: None))
+    monkeypatch.setattr(bt, "run", lambda *a, **kw: ran.append("typical") or typical_code)
+    monkeypatch.setattr(bt, "publish_yesterday", lambda *a, **kw: ran.append("history") or history_code)
+    assert bt.main() == expected
+    assert ran == ["typical", "history"]
 
 
 # ---- Azurite integration ---------------------------------------------------
